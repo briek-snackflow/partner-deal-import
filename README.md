@@ -12,8 +12,13 @@ npm install
 docker compose up -d     # Postgres on localhost:5433, creates the table
 npm run import           # reads data/deals.csv into the database
 npm run dev              # http://localhost:3000
-npm test                 # rules and the expected result on the sample file
+npm test                 # rules, the full expected result, and the database
 ```
+
+The database tests use their own file names and clean up after themselves. They
+are skipped when Postgres isn't running. The table is created when the container
+starts for the first time; after a change to `db/schema.sql`, recreate it with
+`docker compose down -v && docker compose up -d`.
 
 Importing works in two ways, with the same code behind both: the upload form on
 the page, or `npm run import -- path/to/file.csv`. Importing a file with the same
@@ -154,6 +159,9 @@ This is the plan I wrote before building. Each step is one or more commits.
   it, so every rule can be tested on its own. `lib/deals.test.ts` runs on the
   real sample file and checks the counts I worked out by hand first.
 - **Plain SQL with `pg`, no ORM.** One table and two queries don't need an ORM.
+  A whole file goes in with one `insert ... select from jsonb_to_recordset`,
+  inside a transaction. The table itself also refuses an imported row without a
+  partner or customer, so a bug in the import can't sneak one in.
 - **`csv-parse` instead of splitting on commas.** `"Orrin, Vale & Co"` and
   `"12,000.00"` have commas inside quotes.
 - **Upload yes, editing no.** Partners send new exports, so uploading one is part
@@ -178,7 +186,8 @@ This is the plan I wrote before building. Each step is one or more commits.
   upload a file, which is fine on your own machine but not on a server. Uploads
   should then also be stored under a server-made id instead of the file name, so
   one person's `deals.csv` can't replace another's.
-- Deduplicate in SQL instead of in memory once there are many thousands of rows.
+- Deduplicate in SQL instead of in memory once there are many thousands of rows,
+  with indexes on the keys.
 - A check that a known date format is used per partner: a partner that always
   sends day/month doesn't need the warning every time.
 

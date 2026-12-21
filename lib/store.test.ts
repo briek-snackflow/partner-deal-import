@@ -1,0 +1,79 @@
+// Runs against the Postgres from docker-compose.yml. Skipped (not failed) when
+// it isn't running, so `npm test` still works without Docker.
+import { after, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { readRegistrations } from "./csv.ts";
+import { pool } from "./db.ts";
+import { groupDeals } from "./deals.ts";
+import { loadRegistrations, saveRegistrations } from "./store.ts";
+
+const available = await pool.query("select 1").then(() => true, () => false);
+// Unique names, so the tests never touch rows imported by hand.
+const file = (name: string) => `test-${process.pid}-${name}.csv`;
+const sample = readFileSync("data/deals.csv", "utf8");
+
+async function rowsOf(sourceFile: string) {
+  return (await loadRegistrations()).filter((r) => r.sourceFile === sourceFile);
+}
+
+describe("storing registrations", { skip: !available && "Postgres is not running (docker compose up -d)" }, () => {
+  after(async () => {
+    await pool.query("delete from registrations where source_file like $1", [`test-${process.pid}-%`]);
+    await pool.end();
+  });
+
+  test("what comes out of the database is exactly what went in", async () => {
+    const name = file("roundtrip");
+    const before = readRegistrations(sample, name);
+    await saveRegistrations(name, before);
+    const loaded = await rowsOf(name);
+
+    const strip = ({ importOrder, ...rest }: (typeof before)[number]) => rest;
+    assert.deepEqual(loaded.map(strip), before.map(strip));
+    assert.deepEqual(
+      loaded.map((r) => r.importOrder),
+      [...loaded.map((r) => r.importOrder)].sort((a, b) => a - b),
+      "ids follow the lines of the file",
+    );
+    // Same deals, same winners, same history: compared by line number, since
+    // the import order is a database id after loading.
+    const outcome = (rows: typeof before) =>
+      groupDeals(rows).map((p) => [
+        p.partnerName,
+        p.deals.map((d) => [d.customerName, d.submissions.map((s) => s.rowNumber), d.firstRegisteredBy]),
+      ]);
+    assert.deepEqual(outcome(loaded), outcome(before));
+  });
+
+  test("importing the same file again replaces it instead of doubling it", async () => {
+    const name = file("twice");
+    await saveRegistrations(name, readRegistrations(sample, name));
+    await saveRegistrations(name, readRegistrations(sample, name));
+    assert.equal((await rowsOf(name)).length, 18);
+  });
+
+  test("a failing import leaves the previous rows untouched", async () => {
+    const name = file("rollback");
+    const good = readRegistrations(sample, name);
+    await saveRegistrations(name, good);
+
+    // Bypass the parser to hit the database constraint halfway through the batch.
+    const broken = good.map((r, i) => (i === 9 ? { ...r, currency: "EURO" } : r));
+    await assert.rejects(saveRegistrations(name, broken), /currency_check/);
+    assert.equal((await rowsOf(name)).length, 18);
+  });
+
+  test("the database refuses an imported row without a customer", async () => {
+    const name = file("constraint");
+    const [row] = readRegistrations(sample, name);
+    await assert.rejects(saveRegistrations(name, [{ ...row, customerKey: null }]), /registrations_check/);
+  });
+
+  test("amounts keep every digit", async () => {
+    const name = file("precision");
+    const [row] = readRegistrations(sample, name);
+    await saveRegistrations(name, [{ ...row, amount: "123456789012.34" }]);
+    assert.equal((await rowsOf(name))[0].amount, "123456789012.34");
+  });
+});
