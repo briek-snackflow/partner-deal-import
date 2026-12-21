@@ -1,0 +1,19 @@
+partner,company,domain,contact_email,deal_name,amount,currency,submitted_at
+Lumen Consulting,Halvern Logistics,halvern.example,ines.duarte@halvern.example,Fleet tracking rollout,12000,EUR,2026-11-03
+Lumen Consulting,halvern logistics ,www.halvern.example,ines.duarte@halvern.example,Fleet tracking rollout,12000,EUR,2026-11-03
+Fjord Digital,Halvern Logistics BV,https://halvern.example/,Ines.Duarte@Halvern.example,Fleet tracking,"12,000.00",EUR,05/11/2026
+Fjord Digital,Brightmoor Health,brightmoor.example,tom.okafor@brightmoor.example,Patient portal pilot,8500.50,USD,2026-11-04T09:15:00Z
+Fjord digital,Brightmoor Health,brightmoor.example,tom.okafor@brightmoor.example,Patient portal pilot,9500,USD,2026-11-10T14:02:00Z
+Castellan Group,Quillon Systems,quillon.example,,ERP migration,,EUR,"Nov 6, 2026"
+Castellan Group,"Orrin, Vale & Co",orrinvale.example,s.lindqvist@orrinvale.example,Warehouse automation,45000,GBP,2026-11-07
+Redwood Advisory,Tessaly Foods,,maria.conti@tessaly.example,Supplier onboarding,"8.500,00",EUR,07/11/2026
+Redwood Advisory,Tessaly Foods,tessaly.example,maria.conti@tessaly.example,Supplier onboarding phase 2,15000,EUR,2026-11-12
+Lumen Consulting,Pinecrest Analytics,pinecrest.example,dev.rao@pinecrest.example,BI dashboard licence,7200,,2026-11-08
+Redwood Advisory,Pinecrest Analytics Inc.,pinecrest.example,dev.rao@pinecrest.example,BI dashboard license,7200,USD,2026-11-09
+Castellan Group,Société Bélanger,belanger.example,claire.morel@belanger.example,Intégration paie,18000,EUR,2026-11-09
+Fjord Digital,Marlowe Freight,marlowe.example,j.banerjee@marlowe.example,Route optimisation,22000,USD,04/05/2026
+Fjord Digital,Kestrel Bio,kestrel.example,amira.haddad@kestrel.example,Lab inventory system,30000,USD,2026-11-11
+Lumen Consulting,Kestrel Bio,KESTREL.EXAMPLE,amira.haddad@kestrel.example,Lab inventory system,30000,USD,2026-11-11
+Redwood Advisory,Dunmore Textiles,dunmore.example,not-an-email,Loom sensor retrofit,0,EUR,2026-13-01
+,Wexcombe Energy,wexcombe.example,h.sato@wexcombe.example,Meter data platform,27500,EUR,2026-11-13
+Castellan Group,O'Dwyer & Sons,odwyer.example,niamh.odwyer@odwyer.example,Upgrade <Q1 2027>,16000,EUR,2026-11-14
