@@ -27,11 +27,33 @@ expected columns, or without any rows, is refused as a whole before anything is 
 The database password is in `docker-compose.yml` on purpose. It's a local demo
 database that only listens on localhost, and you can run it without any setup.
 
-## How I approached it
+## How I worked
 
-Before writing code I read the CSV row by row. The spec is one sentence, so the
-real work is in the data. I wrote down what I saw, decided a rule for each
-problem, and only then started building.
+I built this with Claude Code, an AI coding assistant. The brief allows it, and
+it's how I work day to day. It did most of the typing. My part was the thinking
+around it:
+
+- **Understanding the problem first.** The spec is one sentence, so the real work
+  is in the data. Before any code was written we went through the CSV row by row
+  and wrote down what was wrong with it (below).
+- **Deciding the rules.** What counts as the same deal, what to do when two
+  partners register the same customer, which rows to reject. Those were my calls.
+  My first idea was to "fix" the data: capitalise names, add `www.` to every
+  domain, store dates in every format. Thinking it through, that changes what the
+  partner actually sent, so I went with keeping the raw value and comparing on
+  a separate key instead.
+- **Deciding the flow.** Store every row, group when reading, import by script or
+  upload, no editing of deals.
+- **Testing and trying to break it.** Wrong files, the same file twice, checking
+  every deal on the page against the CSV.
+- **Getting it reviewed.** I had a separate review run over the finished code. It
+  found real bugs (`10.005` read as 10005 without a warning, two companies using
+  Gmail merged into one customer, `N/A` as a domain, a header-only upload wiping a
+  file, a shown name that depended on row order). Each fix has its own commit and
+  a test that would have caught it.
+
+Because the assistant writes fast, the git history is compressed: the commits
+show the order of the work, not the time between steps.
 
 ### What I saw in the data
 
@@ -129,7 +151,8 @@ so `<Q1 2027>` and `O'Dwyer` just show up as text.
 
 ### Expected result
 
-Checked by hand before building:
+Worked out before building. `lib/deals.test.ts` now checks all 15 deals line by
+line, and that shuffling the rows doesn't change anything.
 
 - Lumen Consulting: 4 rows, 3 deals
 - Fjord Digital: 5 rows, 4 deals
@@ -139,7 +162,7 @@ Checked by hand before building:
 
 ### Plan
 
-This is the plan I wrote before building. Each step is one or more commits.
+This is the plan, agreed before building. Each step is one or more commits.
 
 1. This README: what I saw and the rules
 2. Next.js, Postgres (docker compose) and the schema
@@ -148,16 +171,19 @@ This is the plan I wrote before building. Each step is one or more commits.
 5. Page with deals per partner, and an import report
 6. Finish the README
 7. Added later: upload a CSV from the page
+8. Review round: fix what an independent review found, each with a test
 
 ## Choices
 
 - **Store every row, merge when reading.** The table has one row per CSV line,
   with the raw values, the clean values and the problems. Deduplication happens
-  in `lib/deals.ts` when the page loads. Nothing is thrown away, and if a rule
-  changes you don't have to import again.
+  in `lib/deals.ts` when the page loads. Nothing is thrown away: if the grouping
+  rules change, the page just shows the new result. If the cleaning rules change,
+  the raw rows are still there to import again.
 - **Rules as plain functions.** `lib/normalize.ts` has no database or framework in
   it, so every rule can be tested on its own. `lib/deals.test.ts` runs on the
-  real sample file and checks the counts I worked out by hand first.
+  real sample file and checks the full result. `lib/store.test.ts` runs against
+  Postgres.
 - **Plain SQL with `pg`, no ORM.** One table and two queries don't need an ORM.
   A whole file goes in with one `insert ... select from jsonb_to_recordset`,
   inside a transaction. The table itself also refuses an imported row without a
@@ -193,4 +219,13 @@ This is the plan I wrote before building. Each step is one or more commits.
 
 ## Time spent
 
-About _ hours.
+About an hour of my own time:
+
+- 30 minutes working out the logic myself: the rules, the flow, how I wanted it set up
+- 15 minutes on the page
+- 15 minutes testing and trying to break it
+
+Plus going through the review and the fixes afterwards.
+
+Without an AI assistant I estimate this would have taken me 5 to 7.5 hours,
+which is about the time the brief mentions.
