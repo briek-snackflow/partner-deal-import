@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "import": "tsx scripts/import.ts",
-    "test": "tsx --test lib/*.test.ts"
+    "test": "tsx --test lib/*.test.ts",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "csv-parse": "^7.0.3",

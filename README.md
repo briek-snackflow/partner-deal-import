@@ -13,6 +13,7 @@ docker compose up -d     # Postgres on localhost:5433, creates the table
 npm run import           # reads data/deals.csv into the database
 npm run dev              # http://localhost:3000
 npm test                 # rules, the full expected result, and the database
+npm run typecheck        # TypeScript, after Next generates its type files
 ```
 
 The database tests use their own file names and clean up after themselves. They
