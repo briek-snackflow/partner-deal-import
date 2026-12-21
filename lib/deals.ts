@@ -13,11 +13,15 @@ export type Deal = {
 
 export type PartnerDeals = { partnerKey: string; partnerName: string; deals: Deal[] };
 
-/** Oldest first. A row without a date counts as oldest; ties go by position in the file. */
+/**
+ * Oldest first. A row without a date counts as oldest. Ties within one file go by
+ * position in the file; ties between files keep the order they were imported in.
+ */
 function bySubmission(a: Registration, b: Registration): number {
   const timeA = a.submittedAt?.getTime() ?? -Infinity;
   const timeB = b.submittedAt?.getTime() ?? -Infinity;
-  return timeA !== timeB ? timeA - timeB : a.rowNumber - b.rowNumber;
+  if (timeA !== timeB) return timeA - timeB;
+  return a.sourceFile === b.sourceFile ? a.rowNumber - b.rowNumber : 0;
 }
 
 function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {

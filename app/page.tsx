@@ -2,6 +2,7 @@ import Link from "next/link";
 import { groupDeals, type Deal } from "@/lib/deals";
 import { formatAmount, formatDate } from "@/lib/format";
 import { loadRegistrations } from "@/lib/store";
+import { UploadForm } from "./upload-form";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,8 @@ export default async function Home() {
     return (
       <main>
         <h1>Partner deals</h1>
-        <p>Nothing imported yet. Run <code>npm run import</code>.</p>
+        <p>Nothing imported yet. Upload a CSV, or run <code>npm run import</code>.</p>
+        <UploadForm />
       </main>
     );
   }
@@ -26,6 +28,7 @@ export default async function Home() {
         {registrations.length} rows read, {rejected} rejected, the rest grouped into{" "}
         {partners.reduce((n, p) => n + p.deals.length, 0)} deals. <Link href="/import">Import report</Link>
       </p>
+      <UploadForm />
 
       {partners.map((partner) => (
         <section key={partner.partnerKey}>
@@ -79,8 +82,8 @@ function DealRow({ deal }: { deal: Deal }) {
             <summary>{deal.submissions.length} submissions, latest counts</summary>
             <ul>
               {deal.submissions.map((s) => (
-                <li key={s.rowNumber}>
-                  line {s.rowNumber}: {s.raw.company} · {s.raw.deal_name} · {s.raw.amount || "–"} {s.raw.currency} ·{" "}
+                <li key={`${s.sourceFile}:${s.rowNumber}`}>
+                  {s.sourceFile} line {s.rowNumber}: {s.raw.company} · {s.raw.deal_name} · {s.raw.amount || "–"} {s.raw.currency} ·{" "}
                   {s.raw.submitted_at}
                 </li>
               ))}

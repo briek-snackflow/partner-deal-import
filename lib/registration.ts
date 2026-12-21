@@ -6,6 +6,8 @@ export type RawRow = Record<string, string>;
 
 /** One CSV row after reading. Rejected rows are kept too, for the import report. */
 export type Registration = {
+  sourceFile: string;
+  /** Line in the file, header = line 1. */
   rowNumber: number;
   raw: RawRow;
   status: "imported" | "rejected";
@@ -23,7 +25,7 @@ export type Registration = {
   submittedAt: Date | null;
 };
 
-export function toRegistration(raw: RawRow, rowNumber: number): Registration {
+export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: number): Registration {
   const problems: string[] = [];
   const note = (problem?: string) => { if (problem) problems.push(problem); };
 
@@ -58,6 +60,7 @@ export function toRegistration(raw: RawRow, rowNumber: number): Registration {
   if (!customerKey) rejections.push("customer is missing (no domain, email or company)");
 
   return {
+    sourceFile,
     rowNumber,
     raw,
     status: rejections.length ? "rejected" : "imported",

@@ -15,8 +15,10 @@ npm run dev              # http://localhost:3000
 npm test                 # rules and the expected result on the sample file
 ```
 
-The import can be run again: it replaces the rows of that file instead of adding them twice.
-Another file: `npm run import -- path/to/file.csv`.
+Importing works in two ways, with the same code behind both: the upload form on
+the page, or `npm run import -- path/to/file.csv`. Importing a file with the same
+name again replaces its rows instead of adding them twice. A file without the
+expected columns is refused as a whole. Uploads are limited to 1 MB (the Next.js default).
 The database password is in `docker-compose.yml` on purpose. It's a local demo
 database that only listens on localhost, and you can run it without any setup.
 
@@ -122,6 +124,7 @@ This is the plan I wrote before building. Each step is one or more commits.
 4. Import script that stores every row with its status and warnings
 5. Page with deals per partner, and an import report
 6. Finish the README
+7. Added later: upload a CSV from the page
 
 ## Choices
 
@@ -135,8 +138,10 @@ This is the plan I wrote before building. Each step is one or more commits.
 - **Plain SQL with `pg`, no ORM.** One table and two queries don't need an ORM.
 - **`csv-parse` instead of splitting on commas.** `"Orrin, Vale & Co"` and
   `"12,000.00"` have commas inside quotes.
-- **The import is a script, not an upload form.** The brief asks to import one
-  file. A command is enough for that, and easy to run.
+- **Upload yes, editing no.** Partners send new exports, so uploading one is part
+  of "importing". Editing deals is not: the list shows what partners submitted,
+  and changing that by hand would make it unclear which version is true.
+  Several files can be imported; the latest submission still wins, across files.
 - **Conflicts are shown, not solved.** Which partner gets a deal is a business
   rule I don't know. The page shows who registered the customer first, so a
   person can decide.
@@ -150,7 +155,7 @@ This is the plan I wrote before building. Each step is one or more commits.
 - Fuzzy matching on deal names within one partner, for "licence" vs "license",
   with a person confirming the match instead of merging automatically.
 - Let someone resolve warnings in the app (confirm a date, fill in a currency).
-- Upload a file in the browser, and keep a history of imports.
+- A history of imports, and a way to remove a file that was imported by mistake.
 - Deduplicate in SQL instead of in memory once there are many thousands of rows.
 - A check that a known date format is used per partner: a partner that always
   sends day/month doesn't need the warning every time.

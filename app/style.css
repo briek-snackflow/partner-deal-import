@@ -9,3 +9,6 @@ th { font-weight: 600; background: #f6f6f6; }
 .warning { color: #8a5a00; }
 details { margin-top: 0.25rem; color: #555; }
 code { font-size: 0.8rem; }
+.upload { margin: 1rem 0; padding: 1rem; border: 1px solid #ddd; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
+.upload .muted { flex-basis: 100%; }
+.ok { color: #1d6b2f; }

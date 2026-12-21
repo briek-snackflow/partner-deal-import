@@ -5,7 +5,7 @@ import { readRegistrations } from "./csv.ts";
 import { groupDeals } from "./deals.ts";
 
 // Runs on the real sample file and checks the result I worked out by hand (see README).
-const registrations = readRegistrations(readFileSync("data/deals.csv", "utf8"));
+const registrations = readRegistrations(readFileSync("data/deals.csv", "utf8"), "deals.csv");
 const partners = groupDeals(registrations);
 const partner = (name: string) => partners.find((p) => p.partnerName === name)!;
 const deal = (partnerName: string, company: string) =>
@@ -63,4 +63,21 @@ test("bad values are kept as warnings, not as reasons to drop the deal", () => {
   const dunmore = deal("Redwood Advisory", "Dunmore");
   assert.equal(dunmore.current.submittedAt, null);
   assert.equal(dunmore.current.problems.length, 3); // email, amount 0, date
+});
+
+test("a file without the expected columns is refused as a whole", () => {
+  assert.throws(() => readRegistrations("name,price\nfoo,1\n", "other.csv"), /Missing columns: partner, company/);
+});
+
+test("a later file updates a deal from an earlier file", () => {
+  const update = readRegistrations(
+    "partner,company,domain,contact_email,deal_name,amount,currency,submitted_at\n" +
+      "Fjord Digital,Brightmoor Health,brightmoor.example,tom.okafor@brightmoor.example,Patient portal pilot,11000,USD,2026-11-20\n",
+    "update.csv",
+  );
+  const brightmoor = groupDeals([...registrations, ...update])
+    .find((p) => p.partnerName === "Fjord Digital")!
+    .deals.find((d) => d.customerName === "Brightmoor Health")!;
+  assert.equal(brightmoor.current.amount, "11000.00");
+  assert.equal(brightmoor.submissions.length, 3);
 });
