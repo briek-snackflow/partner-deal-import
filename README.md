@@ -48,7 +48,10 @@ lowercase, without `https://`, without `www.`, without a path or trailing slash.
 `www` is removed rather than added: it is the name of a web server, not of the
 company, and email addresses never have it. If the domain is empty I take the
 domain from the contact email. If that is empty too I fall back to the company
-name. If there is nothing at all, the row is rejected.
+name. If there is nothing at all, the row is rejected. On screen the customer
+gets the spelling that appears most often across all partners, the same rule as
+for partners. Otherwise the latest row would show `halvern logistics ` in lowercase.
+The raw spelling stays visible in the submission history.
 
 **Same deal (duplicate within one partner).** Same partner key, same customer key
 and same deal name (lowercase, spaces cleaned up). The deal name is needed because

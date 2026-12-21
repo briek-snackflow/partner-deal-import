@@ -1,0 +1,77 @@
+import {
+  cleanText, domainKey, emailDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
+} from "./normalize.ts";
+
+export type RawRow = Record<string, string>;
+
+/** One CSV row after reading. Rejected rows are kept too, for the import report. */
+export type Registration = {
+  rowNumber: number;
+  raw: RawRow;
+  status: "imported" | "rejected";
+  problems: string[];
+  partnerKey: string | null;
+  partnerName: string | null;
+  customerKey: string | null;
+  company: string | null;
+  domain: string | null;
+  contactEmail: string | null;
+  dealKey: string | null;
+  dealName: string | null;
+  amount: string | null;
+  currency: string | null;
+  submittedAt: Date | null;
+};
+
+export function toRegistration(raw: RawRow, rowNumber: number): Registration {
+  const problems: string[] = [];
+  const note = (problem?: string) => { if (problem) problems.push(problem); };
+
+  const partnerName = cleanText(raw.partner);
+  const company = cleanText(raw.company);
+
+  const email = textKey(raw.contact_email);
+  if (!email) note("contact email is missing");
+  else if (!isValidEmail(email)) note(`contact email "${email}" is not valid`);
+
+  // Who is the customer: domain first, then the email's domain, then the name.
+  let domain = domainKey(raw.domain);
+  if (!domain && emailDomain(email)) {
+    domain = emailDomain(email);
+    note("domain is missing, used the email domain");
+  }
+  const customerKey = domain ?? textKey(raw.company);
+
+  const dealName = cleanText(raw.deal_name);
+  if (!dealName) note("deal name is missing");
+
+  const amount = parseAmount(raw.amount);
+  const currency = parseCurrency(raw.currency);
+  const date = parseDate(raw.submitted_at);
+  note(amount.problem);
+  note(currency.problem);
+  note(date.problem);
+
+  // Only these two make a row unusable. Everything else is a warning.
+  const rejections: string[] = [];
+  if (!partnerName) rejections.push("partner is missing");
+  if (!customerKey) rejections.push("customer is missing (no domain, email or company)");
+
+  return {
+    rowNumber,
+    raw,
+    status: rejections.length ? "rejected" : "imported",
+    problems: [...rejections, ...problems],
+    partnerKey: textKey(raw.partner),
+    partnerName,
+    customerKey,
+    company,
+    domain,
+    contactEmail: email,
+    dealKey: textKey(raw.deal_name) ?? "",
+    dealName,
+    amount: amount.value,
+    currency: currency.value,
+    submittedAt: date.value,
+  };
+}
