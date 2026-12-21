@@ -151,7 +151,16 @@ export function parseCurrency(raw: string | undefined): Parsed<string> {
   return ok(code);
 }
 
-const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTHS = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
+];
+
+/** "Nov", "Nov." and "November" -> 11. Anything else -> 0. */
+function monthNumber(name: string): number {
+  const lower = name.toLowerCase().replace(/\.$/, "");
+  return MONTHS.findIndex((m) => m === lower || m.slice(0, 3) === lower || (m === "september" && lower === "sept")) + 1;
+}
 
 /** Returns a Date only if the day really exists (no 2026-13-01 or 31/02). */
 function utcDate(year: number, month: number, day: number): Date | null {
@@ -163,7 +172,8 @@ function utcDate(year: number, month: number, day: number): Date | null {
 
 /**
  * Accepts 2026-11-03, 2026-11-04T09:15:00Z, 05/11/2026 (day/month) and "Nov 6, 2026".
- * A date without a time is stored as midnight UTC.
+ * A date without a time is stored as midnight UTC. A time without a time zone is
+ * refused: it would be a guess which moment it means.
  */
 export function parseDate(raw: string | undefined): Parsed<Date> {
   const text = (raw ?? "").trim();
@@ -176,7 +186,7 @@ export function parseDate(raw: string | undefined): Parsed<Date> {
     return date ? ok(date) : invalid;
   }
 
-  m = text.match(/^(\d{4})-(\d{2})-(\d{2})T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/);
+  m = text.match(/^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/);
   if (m) {
     const date = new Date(text);
     return utcDate(+m[1], +m[2], +m[3]) && !isNaN(date.getTime()) ? ok(date) : invalid;
@@ -185,16 +195,16 @@ export function parseDate(raw: string | undefined): Parsed<Date> {
   m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (m) {
     const [day, month, year] = [+m[1], +m[2], +m[3]];
+    if (month > 12 && day <= 12) return fail(`date "${text}" looks like month/day, not guessed`);
     const date = utcDate(year, month, day);
     if (!date) return invalid;
     const ambiguous = day <= 12 && month <= 12 && day !== month;
     return ambiguous ? ok(date, `date "${text}" read as day/month`) : ok(date);
   }
 
-  m = text.match(/^([A-Za-z]{3})[a-z]*\.? (\d{1,2}), (\d{4})$/);
-  if (m) {
-    const month = MONTHS.indexOf(m[1].toLowerCase()) + 1;
-    const date = month > 0 ? utcDate(+m[3], month, +m[2]) : null;
+  m = text.match(/^([A-Za-z]+\.?) (\d{1,2}),? (\d{4})$/);
+  if (m && monthNumber(m[1])) {
+    const date = utcDate(+m[3], monthNumber(m[1]), +m[2]);
     return date ? ok(date) : invalid;
   }
 

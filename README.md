@@ -98,6 +98,9 @@ a business decision.
 `05/11/2026` is read as day/month, because then every date in the file falls in
 November. When both day and month are 12 or lower the row gets a warning
 "read as day/month", so a person can check it (this also catches `04/05/2026`).
+A date like `11/25/2026` can only be month/day; it is flagged as such but not
+converted, because a file with US dates would also contain `11/05/2026`, which
+can't be told apart. A time without a time zone is refused for the same reason.
 An impossible date becomes empty with a warning. A row without a date never wins
 from a row with a date.
 

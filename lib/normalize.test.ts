@@ -143,6 +143,31 @@ describe("dates", () => {
     }
   });
 
+  test("month names, short or long", () => {
+    for (const raw of ["Nov 6, 2026", "Nov. 6, 2026", "November 6, 2026", "nov 6 2026"]) {
+      assert.equal(iso(raw), "2026-11-06T00:00:00.000Z", raw);
+    }
+    assert.equal(iso("Sept 6, 2026"), "2026-09-06T00:00:00.000Z");
+  });
+
+  test("words that only start like a month are not months", () => {
+    assert.deepEqual(parseDate("Mayhem 6, 2026").problems, ['date "Mayhem 6, 2026" has an unknown format']);
+  });
+
+  test("a US date is recognised, but not guessed", () => {
+    assert.deepEqual(parseDate("11/25/2026"), {
+      value: null,
+      problems: ['date "11/25/2026" looks like month/day, not guessed'],
+    });
+  });
+
+  test("a time needs a time zone", () => {
+    assert.equal(iso("2026-11-04T09:15:00+01:00"), "2026-11-04T08:15:00.000Z");
+    assert.equal(iso("2026-11-04T09:15Z"), "2026-11-04T09:15:00.000Z");
+    assert.equal(parseDate("2026-11-04T09:15:00").value, null);
+    assert.equal(parseDate("2026-11-04T25:00:00Z").value, null);
+  });
+
   test("unknown formats are not guessed", () => {
     assert.deepEqual(parseDate("someday"), { value: null, problems: ['date "someday" has an unknown format'] });
     assert.deepEqual(parseDate(""), { value: null, problems: ["date is missing"] });
