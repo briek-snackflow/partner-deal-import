@@ -1,44 +1,84 @@
-import { companyKey } from "./normalize.ts";
+import { companyKey, textKey } from "./normalize.ts";
 import type { Registration } from "./registration.ts";
 
+/** A registration that passed the import, so partner and customer are known. */
+export type ImportedRegistration = Registration & {
+  status: "imported";
+  partnerKey: string;
+  partnerName: string;
+  customerKey: string;
+};
+
 export type Deal = {
-  /** Most common spelling of the customer's name, across all partners. */
+  /** The name to show for the customer, chosen from all partners' spellings. */
   customerName: string;
   /** The submission that counts: the latest one. */
-  current: Registration;
+  current: ImportedRegistration;
   /** All submissions of this deal, newest first. */
-  submissions: Registration[];
-  /** Other partners that registered the same customer. */
+  submissions: ImportedRegistration[];
+  /** Other partners that registered the same customer, with their first date. */
   alsoRegisteredBy: { partnerName: string; firstSubmittedAt: Date | null }[];
+  /**
+   * Partner(s) with the earliest registration of this customer. More than one
+   * on a tie; empty when there is no conflict or no dates to compare.
+   */
+  firstRegisteredBy: string[];
 };
 
 export type PartnerDeals = { partnerKey: string; partnerName: string; deals: Deal[] };
 
+function isImported(r: Registration): r is ImportedRegistration {
+  return r.status === "imported" && !!r.partnerKey && !!r.partnerName && !!r.customerKey;
+}
+
 /**
- * Oldest first. A row without a date counts as oldest. Ties within one file go by
- * position in the file; ties between files keep the order they were imported in.
+ * Oldest first. Compares submission date, then import order (a later import wins
+ * a tie), then file and line. That's a total order, so the winner never depends
+ * on the order the rows happen to arrive in. A row without a date is oldest.
  */
-function bySubmission(a: Registration, b: Registration): number {
-  const timeA = a.submittedAt?.getTime() ?? -Infinity;
-  const timeB = b.submittedAt?.getTime() ?? -Infinity;
-  if (timeA !== timeB) return timeA - timeB;
-  return a.sourceFile === b.sourceFile ? a.rowNumber - b.rowNumber : 0;
+export function bySubmission(a: Registration, b: Registration): number {
+  return (
+    (a.submittedAt?.getTime() ?? -Infinity) - (b.submittedAt?.getTime() ?? -Infinity) ||
+    a.importOrder - b.importOrder ||
+    a.sourceFile.localeCompare(b.sourceFile) ||
+    a.rowNumber - b.rowNumber
+  );
 }
 
 function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const item of items) {
     const k = key(item);
-    groups.set(k, [...(groups.get(k) ?? []), item]);
+    const group = groups.get(k);
+    if (group) group.push(item);
+    else groups.set(k, [item]);
   }
   return groups;
 }
 
-/** The spelling that appears most often; on a tie, the first one seen. */
-function mostCommon(values: string[]): string {
-  const counts = new Map<string, number>();
-  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
-  return [...counts.entries()].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
+const hasNormalCapitals = (s: string) => s !== s.toLowerCase() && s !== s.toUpperCase();
+
+/**
+ * Which spelling to show for a name that was written in several ways:
+ * 1. the name used most often, ignoring case and spaces;
+ * 2. of its spellings, one with normal capitals over all-lowercase or ALL CAPS;
+ * 3. then the spelling used most often.
+ * Remaining ties go to the shortest, then alphabetical, so the order of the rows
+ * never changes the result. "Halvern Logistics" beats "halvern logistics" and
+ * "Halvern Logistics BV"; "Pinecrest Analytics" beats "Pinecrest Analytics Inc.".
+ */
+export function displayName(spellings: string[]): string {
+  const tieBreak = (a: string, b: string) => a.length - b.length || a.localeCompare(b);
+  const best = <T>(items: T[], compare: (a: T, b: T) => number) => [...items].sort(compare)[0];
+
+  const names = [...groupBy(spellings, (s) => textKey(s) ?? s).values()];
+  const name = best(names, (a, b) => b.length - a.length || tieBreak(a[0], b[0]));
+  const variants = [...groupBy(name, (s) => s).values()];
+  return best(
+    variants,
+    (a, b) =>
+      Number(hasNormalCapitals(b[0])) - Number(hasNormalCapitals(a[0])) || b.length - a.length || tieBreak(a[0], b[0]),
+  )[0];
 }
 
 /**
@@ -47,7 +87,7 @@ function mostCommon(values: string[]): string {
  * name, the row is linked to it. With several candidate domains it stays apart:
  * better a missed duplicate than two companies merged by mistake.
  */
-export function linkNamesToDomains(rows: Registration[]): Registration[] {
+export function linkNamesToDomains(rows: ImportedRegistration[]): ImportedRegistration[] {
   const domainsPerName = new Map<string, Set<string>>();
   for (const r of rows) {
     const name = companyKey(r.company);
@@ -55,7 +95,7 @@ export function linkNamesToDomains(rows: Registration[]): Registration[] {
     domainsPerName.set(name, (domainsPerName.get(name) ?? new Set()).add(r.domain));
   }
   return rows.map((r) => {
-    if (!r.customerKey?.startsWith("name:")) return r;
+    if (!r.customerKey.startsWith("name:")) return r;
     const domains = domainsPerName.get(r.customerKey.slice("name:".length));
     if (domains?.size !== 1) return r;
     const [domain] = domains;
@@ -63,45 +103,58 @@ export function linkNamesToDomains(rows: Registration[]): Registration[] {
   });
 }
 
-export function groupDeals(registrations: Registration[]): PartnerDeals[] {
-  const imported = linkNamesToDomains(registrations.filter((r) => r.status === "imported"));
-  const byPartner = groupBy(imported, (r) => r.partnerKey!);
-
-  // For conflicts: which partners registered each customer, and when first.
-  const partnersPerCustomer = new Map<string, Map<string, Date | null>>();
-  for (const r of [...imported].sort(bySubmission)) {
-    const partners = partnersPerCustomer.get(r.customerKey!) ?? new Map();
-    if (!partners.has(r.partnerKey)) partners.set(r.partnerKey, r.submittedAt);
-    partnersPerCustomer.set(r.customerKey!, partners);
+/** For each customer: every partner that registered it, with their earliest known date. */
+function firstRegistrations(rows: ImportedRegistration[]): Map<string, Map<string, Date | null>> {
+  const perCustomer = new Map<string, Map<string, Date | null>>();
+  for (const r of [...rows].sort(bySubmission)) {
+    const partners = perCustomer.get(r.customerKey) ?? new Map<string, Date | null>();
+    // Sorted oldest first, undated rows before dated ones: keep the first date we see.
+    if (!partners.get(r.partnerKey)) partners.set(r.partnerKey, r.submittedAt);
+    perCustomer.set(r.customerKey, partners);
   }
+  return perCustomer;
+}
+
+export function groupDeals(registrations: Registration[]): PartnerDeals[] {
+  const rows = linkNamesToDomains(registrations.filter(isImported));
+
   const partnerNames = new Map(
-    [...byPartner].map(([key, rows]) => [key, mostCommon(rows.map((r) => r.partnerName!))]),
+    [...groupBy(rows, (r) => r.partnerKey)].map(([key, rs]) => [key, displayName(rs.map((r) => r.partnerName))]),
   );
   const customerNames = new Map(
-    [...groupBy(imported, (r) => r.customerKey!)].map(([key, rows]) => [
+    [...groupBy(rows, (r) => r.customerKey)].map(([key, rs]) => [
       key,
-      mostCommon(rows.map((r) => r.company ?? key)),
+      displayName(rs.map((r) => r.company ?? key.replace(/^name:/, ""))),
     ]),
   );
+  const registeredBy = firstRegistrations(rows);
+  const nameOf = (partnerKey: string) => partnerNames.get(partnerKey) ?? partnerKey;
 
-  return [...byPartner]
-    .map(([partnerKey, rows]) => {
-      const sameDeal = groupBy(rows, (r) => `${r.customerKey}|${r.dealKey}`);
+  return [...groupBy(rows, (r) => r.partnerKey)]
+    .map(([partnerKey, partnerRows]) => {
+      const sameDeal = groupBy(partnerRows, (r) => `${r.customerKey}|${r.dealKey}`);
+
       const deals = [...sameDeal.values()].map((submissions): Deal => {
         const sorted = [...submissions].sort(bySubmission).reverse();
         const current = sorted[0];
-        const others = partnersPerCustomer.get(current.customerKey!)!;
+        const partners = [...(registeredBy.get(current.customerKey) ?? [])];
+        const others = partners.filter(([key]) => key !== partnerKey);
+
+        const dated = partners.filter((entry): entry is [string, Date] => entry[1] !== null);
+        const earliest = Math.min(...dated.map(([, date]) => date.getTime()));
+        const first = others.length ? dated.filter(([, date]) => date.getTime() === earliest) : [];
+
         return {
-          customerName: customerNames.get(current.customerKey!)!,
+          customerName: customerNames.get(current.customerKey) ?? current.customerKey,
           current,
           submissions: sorted,
-          alsoRegisteredBy: [...others]
-            .filter(([key]) => key !== partnerKey)
-            .map(([key, firstSubmittedAt]) => ({ partnerName: partnerNames.get(key)!, firstSubmittedAt })),
+          alsoRegisteredBy: others.map(([key, firstSubmittedAt]) => ({ partnerName: nameOf(key), firstSubmittedAt })),
+          firstRegisteredBy: first.map(([key]) => nameOf(key)).sort(),
         };
       });
-      deals.sort((a, b) => a.customerName.localeCompare(b.customerName));
-      return { partnerKey, partnerName: partnerNames.get(partnerKey)!, deals };
+
+      deals.sort((a, b) => a.customerName.localeCompare(b.customerName) || bySubmission(a.current, b.current));
+      return { partnerKey, partnerName: nameOf(partnerKey), deals };
     })
     .sort((a, b) => a.partnerName.localeCompare(b.partnerName));
 }

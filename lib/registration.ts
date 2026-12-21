@@ -9,6 +9,8 @@ export type Registration = {
   sourceFile: string;
   /** Line in the file, header = line 1. */
   rowNumber: number;
+  /** Higher = imported later. The database id once stored, the line number before. */
+  importOrder: number;
   raw: RawRow;
   status: "imported" | "rejected";
   problems: string[];
@@ -69,6 +71,7 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
   return {
     sourceFile,
     rowNumber,
+    importOrder: rowNumber,
     raw,
     status: rejections.length ? "rejected" : "imported",
     problems: [...rejections, ...problems],

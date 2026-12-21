@@ -58,8 +58,10 @@ So I never "fix" names by changing capitals. That would break `O'Dwyer`,
 `Société` or `BV`. Comparing happens on the key, the screen always shows a
 spelling that a partner really used.
 
-**Partner.** Key: trimmed, single spaces, lowercase. Shown with the spelling that
-appears most often. A row without a partner is rejected, because there is no one
+**Partner.** Key: trimmed, single spaces, lowercase. Shown with the name used
+most often; of its spellings, normal capitals win over all-lowercase or ALL CAPS.
+Remaining ties go to the shortest, then alphabetical, so the order of the rows in
+a file never changes what you see. A row without a partner is rejected, because there is no one
 to give the deal to.
 
 **Customer.** A company name is unreliable, a domain is better. Domain key:
@@ -75,21 +77,22 @@ name, compared without capitals, accents, punctuation or legal form
 company name all point to one domain, the row is linked to that domain. When they
 point to several, it stays apart: better a missed duplicate than two companies
 merged by mistake. If there is nothing at all, the row is rejected. On screen the customer
-gets the spelling that appears most often across all partners, the same rule as
-for partners. Otherwise the latest row would show `halvern logistics ` in lowercase.
+gets a name chosen across all partners with the same rule as for partners. Otherwise the latest row would show `halvern logistics ` in lowercase.
 The raw spelling stays visible in the submission history.
 
 **Same deal (duplicate within one partner).** Same partner key, same customer key
 and same deal name (lowercase, spaces cleaned up). The deal name is needed because
 of Tessaly. I don't do fuzzy matching on deal names (`licence` vs `license`):
 those differences only happen between different partners in this file.
-The latest submission wins (by date, then by position in the file). Older
-submissions are kept as history.
+The latest submission wins: by date, and on the same date the file imported
+last, then the line in the file. Older submissions are kept as history.
+A test checks that shuffling the rows doesn't change the result.
 
 **Same customer at two partners (conflict).** Matched on customer key, not deal
 name, because partners name the same deal differently. The deal stays on both
-partners' lists with a note "also registered by X on date". The app does not
-decide who gets the deal, that is a business decision.
+partners' lists with a note "also registered by X on date" and who registered the
+customer first (or "same day"). The app does not decide who gets the deal, that is
+a business decision.
 
 **Dates.** Stored once as a real timestamp. Formatting is a display concern.
 `05/11/2026` is read as day/month, because then every date in the file falls in

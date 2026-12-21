@@ -76,6 +76,12 @@ function DealRow({ deal }: { deal: Deal }) {
             Also registered by {other.partnerName} ({formatDate(other.firstSubmittedAt)})
           </div>
         ))}
+        {deal.firstRegisteredBy.length > 0 && (
+          <div className="conflict">
+            {deal.firstRegisteredBy.length > 1 ? "Same day: " : "First: "}
+            {deal.firstRegisteredBy.join(", ")}
+          </div>
+        )}
         {current.problems.map((problem) => (
           <div key={problem} className="warning">{problem}</div>
         ))}

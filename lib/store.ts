@@ -31,11 +31,11 @@ export async function saveRegistrations(sourceFile: string, registrations: Regis
 }
 
 export async function loadRegistrations(): Promise<Registration[]> {
-  // Ordered by id = the order things were imported in. Ties between files rely on it.
   const { rows } = await pool.query("select * from registrations order by id");
   return rows.map((row) => ({
     sourceFile: row.source_file,
     rowNumber: row.row_number,
+    importOrder: row.id,
     raw: row.raw,
     status: row.status,
     problems: row.problems,
