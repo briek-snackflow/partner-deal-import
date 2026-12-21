@@ -68,7 +68,8 @@ look like a real hostname: `N/A`, `-` or `tbd` is ignored with a warning, becaus
 otherwise every row with `N/A` would become the same customer.
 `www` is removed rather than added: it is the name of a web server, not of the
 company, and email addresses never have it. If the domain is empty I take the
-domain from the contact email. If that is empty too I fall back to the company
+domain from the contact email, unless it is a personal mail provider like
+`gmail.com`: two companies using Gmail are not the same customer. If that is empty too I fall back to the company
 name. If there is nothing at all, the row is rejected. On screen the customer
 gets the spelling that appears most often across all partners, the same rule as
 for partners. Otherwise the latest row would show `halvern logistics ` in lowercase.

@@ -1,5 +1,5 @@
 import {
-  cleanText, emailDomain, parseDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
+  cleanText, emailDomain, isPersonalMailDomain, parseDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 export type RawRow = Record<string, string>;
@@ -40,9 +40,14 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
   const domainInput = parseDomain(raw.domain);
   problems.push(...domainInput.problems);
   let domain = domainInput.value;
-  if (!domain && emailDomain(email)) {
-    domain = emailDomain(email);
-    note("no usable domain, used the email domain");
+  const fromEmail = emailDomain(email);
+  if (!domain && fromEmail) {
+    if (isPersonalMailDomain(fromEmail)) {
+      note(`no usable domain, and ${fromEmail} is a personal mail provider, so the company name is used`);
+    } else {
+      domain = fromEmail;
+      note("no usable domain, used the email domain");
+    }
   }
   const customerKey = domain ?? textKey(raw.company);
 

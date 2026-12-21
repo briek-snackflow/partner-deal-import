@@ -81,3 +81,22 @@ test("a later file updates a deal from an earlier file", () => {
   assert.equal(brightmoor.current.amount, "11000.00");
   assert.equal(brightmoor.submissions.length, 3);
 });
+
+/** Builds a CSV with the expected header from short rows, for scenario tests. */
+function csv(...rows: string[]): string {
+  return "partner,company,domain,contact_email,deal_name,amount,currency,submitted_at\n" + rows.join("\n") + "\n";
+}
+
+test("two companies using gmail are not the same customer", () => {
+  const rows = readRegistrations(
+    csv(
+      "Partner A,Bakery One,,jan@gmail.com,Ovens,1000,EUR,2026-11-01",
+      "Partner B,Garage Two,,piet@gmail.com,Lifts,2000,EUR,2026-11-02",
+    ),
+    "gmail.csv",
+  );
+  const deals = groupDeals(rows).flatMap((p) => p.deals);
+  assert.deepEqual(deals.map((d) => d.customerName).sort(), ["Bakery One", "Garage Two"]);
+  assert.ok(deals.every((d) => d.alsoRegisteredBy.length === 0), "no conflict between them");
+  assert.match(rows[0].problems.join(), /gmail.com is a personal mail provider/);
+});

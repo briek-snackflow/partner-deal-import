@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanText, domainKey, emailDomain, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
+  cleanText, domainKey, emailDomain, isPersonalMailDomain, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 describe("names", () => {
@@ -45,6 +45,12 @@ describe("domains", () => {
   test("empty is no domain", () => {
     assert.equal(domainKey(""), null);
     assert.equal(domainKey(undefined), null);
+  });
+
+  test("personal mail providers are recognised", () => {
+    assert.equal(isPersonalMailDomain("gmail.com"), true);
+    assert.equal(isPersonalMailDomain("telenet.be"), true);
+    assert.equal(isPersonalMailDomain("tessaly.example"), false);
   });
 
   test("email domain", () => {

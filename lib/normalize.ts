@@ -50,6 +50,21 @@ export function emailDomain(email: string | null): string | null {
   return domainKey(email.split("@")[1]);
 }
 
+/**
+ * Mail providers anyone can sign up with: their domain says nothing about the
+ * company. Not complete, but it covers the big ones and the Belgian ISPs.
+ */
+const PERSONAL_MAIL = new Set([
+  "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+  "yahoo.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com",
+  "gmx.com", "gmx.net", "mail.com", "zoho.com", "yandex.com",
+  "hotmail.be", "outlook.be", "live.be", "telenet.be", "skynet.be", "proximus.be", "scarlet.be",
+]);
+
+export function isPersonalMailDomain(domain: string): boolean {
+  return PERSONAL_MAIL.has(domain);
+}
+
 /** numeric(14, 2) holds 12 digits before the decimal point. */
 const MAX_INTEGER_DIGITS = 12;
 
