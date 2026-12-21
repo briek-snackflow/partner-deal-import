@@ -1,3 +1,4 @@
+import { companyKey } from "./normalize.ts";
 import type { Registration } from "./registration.ts";
 
 export type Deal = {
@@ -40,8 +41,30 @@ function mostCommon(values: string[]): string {
   return [...counts.entries()].reduce((best, entry) => (entry[1] > best[1] ? entry : best))[0];
 }
 
+/**
+ * A row without a usable domain has a name key ("name:halvern logistics").
+ * If the rows that do have a domain agree on exactly one domain for that company
+ * name, the row is linked to it. With several candidate domains it stays apart:
+ * better a missed duplicate than two companies merged by mistake.
+ */
+export function linkNamesToDomains(rows: Registration[]): Registration[] {
+  const domainsPerName = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const name = companyKey(r.company);
+    if (!name || !r.domain) continue;
+    domainsPerName.set(name, (domainsPerName.get(name) ?? new Set()).add(r.domain));
+  }
+  return rows.map((r) => {
+    if (!r.customerKey?.startsWith("name:")) return r;
+    const domains = domainsPerName.get(r.customerKey.slice("name:".length));
+    if (domains?.size !== 1) return r;
+    const [domain] = domains;
+    return { ...r, customerKey: domain, problems: [...r.problems, `linked to ${domain} by company name`] };
+  });
+}
+
 export function groupDeals(registrations: Registration[]): PartnerDeals[] {
-  const imported = registrations.filter((r) => r.status === "imported");
+  const imported = linkNamesToDomains(registrations.filter((r) => r.status === "imported"));
   const byPartner = groupBy(imported, (r) => r.partnerKey!);
 
   // For conflicts: which partners registered each customer, and when first.

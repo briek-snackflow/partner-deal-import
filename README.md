@@ -70,7 +70,11 @@ otherwise every row with `N/A` would become the same customer.
 company, and email addresses never have it. If the domain is empty I take the
 domain from the contact email, unless it is a personal mail provider like
 `gmail.com`: two companies using Gmail are not the same customer. If that is empty too I fall back to the company
-name. If there is nothing at all, the row is rejected. On screen the customer
+name, compared without capitals, accents, punctuation or legal form
+(`Pinecrest Analytics Inc.` = `pinecrest analytics`). When other rows with that
+company name all point to one domain, the row is linked to that domain. When they
+point to several, it stays apart: better a missed duplicate than two companies
+merged by mistake. If there is nothing at all, the row is rejected. On screen the customer
 gets the spelling that appears most often across all partners, the same rule as
 for partners. Otherwise the latest row would show `halvern logistics ` in lowercase.
 The raw spelling stays visible in the submission history.

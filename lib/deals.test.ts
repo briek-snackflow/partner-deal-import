@@ -100,3 +100,31 @@ test("two companies using gmail are not the same customer", () => {
   assert.ok(deals.every((d) => d.alsoRegisteredBy.length === 0), "no conflict between them");
   assert.match(rows[0].problems.join(), /gmail.com is a personal mail provider/);
 });
+
+test("a row without a domain is linked to its company's domain", () => {
+  const rows = readRegistrations(
+    csv(
+      "Lumen,Halvern Logistics,halvern.example,,Fleet tracking,12000,EUR,2026-11-01",
+      "Lumen,Halvern Logistics BV,,,Fleet tracking,13000,EUR,2026-11-02",
+    ),
+    "link.csv",
+  );
+  const [deal] = groupDeals(rows)[0].deals;
+  assert.equal(groupDeals(rows)[0].deals.length, 1);
+  assert.equal(deal.current.amount, "13000.00");
+  assert.equal(deal.current.customerKey, "halvern.example");
+  assert.match(deal.current.problems.join(), /linked to halvern.example by company name/);
+});
+
+test("a name that points to two domains is not linked", () => {
+  const rows = readRegistrations(
+    csv(
+      "Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-01",
+      "Fjord,Acme,acme-other.example,,Deal,1,EUR,2026-11-01",
+      "Lumen,Acme,,,Deal,1,EUR,2026-11-02",
+    ),
+    "ambiguous.csv",
+  );
+  const lumen = groupDeals(rows).find((p) => p.partnerName === "Lumen")!;
+  assert.deepEqual(lumen.deals.map((d) => d.current.customerKey).sort(), ["acme.example", "name:acme"]);
+});

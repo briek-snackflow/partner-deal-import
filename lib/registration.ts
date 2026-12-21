@@ -1,5 +1,5 @@
 import {
-  cleanText, emailDomain, isPersonalMailDomain, parseDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
+  cleanText, companyKey, emailDomain, isPersonalMailDomain, parseDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 export type RawRow = Record<string, string>;
@@ -49,7 +49,9 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
       note("no usable domain, used the email domain");
     }
   }
-  const customerKey = domain ?? textKey(raw.company);
+  // Without a domain the name is the key, marked so it can't clash with a domain.
+  const nameKey = companyKey(raw.company);
+  const customerKey = domain ?? (nameKey ? `name:${nameKey}` : null);
 
   const dealName = cleanText(raw.deal_name);
   if (!dealName) note("deal name is missing");

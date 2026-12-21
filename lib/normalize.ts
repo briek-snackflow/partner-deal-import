@@ -12,6 +12,25 @@ export function textKey(value: string | undefined): string | null {
   return cleanText(value)?.toLowerCase() ?? null;
 }
 
+/** Legal forms at the end of a company name, ignored when comparing names. */
+const LEGAL_FORMS = new Set([
+  "bv", "nv", "bvba", "vzw", "srl", "sa", "sas", "inc", "ltd", "llc", "gmbh", "ag", "plc", "co", "corp", "limited",
+]);
+
+/**
+ * Key for comparing company names: no accents, no punctuation, no legal form.
+ * "Pinecrest Analytics Inc." and "pinecrest analytics" -> "pinecrest analytics".
+ */
+export function companyKey(value: string | undefined | null): string | null {
+  const text = textKey(value ?? undefined);
+  if (!text) return null;
+  const words = text
+    .normalize("NFD").replace(/\p{M}/gu, "")   // é -> e
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ");
+  while (words.length > 1 && LEGAL_FORMS.has(words[words.length - 1])) words.pop();
+  return words.join(" ") || null;
+}
+
 /** A parsed value plus what was wrong or doubtful about it. */
 export type Parsed<T> = { value: T | null; problems: string[] };
 

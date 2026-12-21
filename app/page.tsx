@@ -63,7 +63,9 @@ function DealRow({ deal }: { deal: Deal }) {
     <tr>
       <td>
         {deal.customerName}
-        <div className="muted">{current.domain}</div>
+        <div className="muted">
+          {current.customerKey?.startsWith("name:") ? "no domain" : current.customerKey}
+        </div>
       </td>
       <td>{current.dealName ?? <em>no name</em>}</td>
       <td className="num">{formatAmount(current.amount, current.currency)}</td>

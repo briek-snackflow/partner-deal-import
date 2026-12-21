@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanText, domainKey, emailDomain, isPersonalMailDomain, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
+  cleanText, companyKey, domainKey, emailDomain, isPersonalMailDomain, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 describe("names", () => {
@@ -15,6 +15,20 @@ describe("names", () => {
     assert.equal(cleanText("Société\tBélanger"), "Société Bélanger");
     assert.equal(cleanText("   "), null);
     assert.equal(cleanText(undefined), null);
+  });
+});
+
+describe("company names", () => {
+  test("legal forms, punctuation and accents don't matter", () => {
+    assert.equal(companyKey("Pinecrest Analytics Inc."), "pinecrest analytics");
+    assert.equal(companyKey("Halvern Logistics BV"), companyKey("halvern logistics "));
+    assert.equal(companyKey("Société Bélanger"), "societe belanger");
+    assert.equal(companyKey("Orrin, Vale & Co"), "orrin vale");
+  });
+
+  test("a name that is only a legal form is kept", () => {
+    assert.equal(companyKey("BV"), "bv");
+    assert.equal(companyKey(""), null);
   });
 });
 
