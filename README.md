@@ -156,6 +156,10 @@ This is the plan I wrote before building. Each step is one or more commits.
   with a person confirming the match instead of merging automatically.
 - Let someone resolve warnings in the app (confirm a date, fill in a currency).
 - A history of imports, and a way to remove a file that was imported by mistake.
+- A login before anything goes online. Right now anyone who can open the page can
+  upload a file, which is fine on your own machine but not on a server. Uploads
+  should then also be stored under a server-made id instead of the file name, so
+  one person's `deals.csv` can't replace another's.
 - Deduplicate in SQL instead of in memory once there are many thousands of rows.
 - A check that a known date format is used per partner: a partner that always
   sends day/month doesn't need the warning every time.
