@@ -63,7 +63,9 @@ appears most often. A row without a partner is rejected, because there is no one
 to give the deal to.
 
 **Customer.** A company name is unreliable, a domain is better. Domain key:
-lowercase, without `https://`, without `www.`, without a path or trailing slash.
+lowercase, without `https://`, `www.`, port, path or query. What is left must
+look like a real hostname: `N/A`, `-` or `tbd` is ignored with a warning, because
+otherwise every row with `N/A` would become the same customer.
 `www` is removed rather than added: it is the name of a web server, not of the
 company, and email addresses never have it. If the domain is empty I take the
 domain from the contact email. If that is empty too I fall back to the company

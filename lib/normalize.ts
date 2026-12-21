@@ -12,14 +12,32 @@ export function textKey(value: string | undefined): string | null {
   return cleanText(value)?.toLowerCase() ?? null;
 }
 
-/** "https://www.Halvern.example/" -> "halvern.example" */
-export function domainKey(value: string | undefined): string | null {
-  let domain = textKey(value);
-  if (!domain) return null;
-  domain = domain.replace(/^[a-z]+:\/\//, ""); // scheme
-  domain = domain.split("/")[0];                // path
-  domain = domain.replace(/^www\./, "").replace(/\.$/, "");
-  return domain === "" ? null : domain;
+/** A parsed value plus what was wrong or doubtful about it. */
+export type Parsed<T> = { value: T | null; problems: string[] };
+
+const ok = <T>(value: T, ...problems: string[]): Parsed<T> => ({ value, problems });
+const fail = (problem: string): Parsed<never> => ({ value: null, problems: [problem] });
+
+/** Labels of letters, digits and hyphens, separated by dots, ending in a letter TLD. */
+const HOSTNAME = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,62}$/;
+
+/**
+ * "https://www.Halvern.example:443/about?x=1" -> "halvern.example".
+ * Anything that isn't a hostname after cleaning ("N/A", "-", "tbd") is ignored
+ * with a warning, so it can't become a customer key that unrelated rows share.
+ */
+export function parseDomain(raw: string | undefined): Parsed<string> {
+  const text = textKey(raw);
+  if (!text) return { value: null, problems: [] };
+  let host = text.replace(/^[a-z][a-z0-9+.-]*:\/\//, ""); // scheme
+  host = host.split(/[/?#]/)[0];                             // path, query, fragment
+  host = host.slice(host.lastIndexOf("@") + 1);              // user@
+  host = host.replace(/:\d+$/, "").replace(/\.$/, "").replace(/^www\./, "");
+  return HOSTNAME.test(host) ? ok(host) : fail(`domain "${cleanText(raw)}" is not a domain, ignored`);
+}
+
+export function domainKey(raw: string | undefined): string | null {
+  return parseDomain(raw).value;
 }
 
 export function isValidEmail(value: string): boolean {
@@ -31,12 +49,6 @@ export function emailDomain(email: string | null): string | null {
   if (!email || !isValidEmail(email)) return null;
   return domainKey(email.split("@")[1]);
 }
-
-/** A parsed value plus what was wrong or doubtful about it. */
-export type Parsed<T> = { value: T | null; problems: string[] };
-
-const ok = <T>(value: T, ...problems: string[]): Parsed<T> => ({ value, problems });
-const fail = (problem: string): Parsed<never> => ({ value: null, problems: [problem] });
 
 /** numeric(14, 2) holds 12 digits before the decimal point. */
 const MAX_INTEGER_DIGITS = 12;

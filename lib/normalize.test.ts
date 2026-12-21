@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanText, domainKey, emailDomain, parseAmount, parseCurrency, parseDate, textKey,
+  cleanText, domainKey, emailDomain, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 describe("names", () => {
@@ -22,6 +22,23 @@ describe("domains", () => {
   test("every way of writing the sample domains gives the same key", () => {
     for (const d of ["halvern.example", "www.halvern.example", "https://halvern.example/", "HALVERN.EXAMPLE"]) {
       assert.equal(domainKey(d), "halvern.example", d);
+    }
+  });
+
+  test("ports, paths, queries and logins are not part of the domain", () => {
+    for (const d of ["halvern.example:8080", "halvern.example?ref=partner", "http://user@halvern.example/#x", "halvern.example."]) {
+      assert.equal(domainKey(d), "halvern.example", d);
+    }
+  });
+
+  test("keeps subdomains other than www, and punycode", () => {
+    assert.equal(domainKey("shop.halvern.example"), "shop.halvern.example");
+    assert.equal(domainKey("xn--blanger-cya.example"), "xn--blanger-cya.example");
+  });
+
+  test("junk is ignored with a warning instead of becoming a shared key", () => {
+    for (const junk of ["N/A", "-", "tbd", "halvern", "halvern .example", "192.168.1.1", "-halvern.example"]) {
+      assert.deepEqual(parseDomain(junk), { value: null, problems: [`domain "${junk}" is not a domain, ignored`] }, junk);
     }
   });
 

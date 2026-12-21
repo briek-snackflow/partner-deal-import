@@ -1,5 +1,5 @@
 import {
-  cleanText, domainKey, emailDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
+  cleanText, emailDomain, parseDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 export type RawRow = Record<string, string>;
@@ -37,10 +37,12 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
   else if (!isValidEmail(email)) note(`contact email "${email}" is not valid`);
 
   // Who is the customer: domain first, then the email's domain, then the name.
-  let domain = domainKey(raw.domain);
+  const domainInput = parseDomain(raw.domain);
+  problems.push(...domainInput.problems);
+  let domain = domainInput.value;
   if (!domain && emailDomain(email)) {
     domain = emailDomain(email);
-    note("domain is missing, used the email domain");
+    note("no usable domain, used the email domain");
   }
   const customerKey = domain ?? textKey(raw.company);
 
