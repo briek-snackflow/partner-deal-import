@@ -32,47 +32,77 @@ export function emailDomain(email: string | null): string | null {
   return domainKey(email.split("@")[1]);
 }
 
-type Parsed<T> = { value: T | null; problem?: string };
+/** A parsed value plus what was wrong or doubtful about it. */
+export type Parsed<T> = { value: T | null; problems: string[] };
+
+const ok = <T>(value: T, ...problems: string[]): Parsed<T> => ({ value, problems });
+const fail = (problem: string): Parsed<never> => ({ value: null, problems: [problem] });
+
+/** numeric(14, 2) holds 12 digits before the decimal point. */
+const MAX_INTEGER_DIGITS = 12;
 
 /**
  * "12,000.00" -> "12000.00", "8.500,00" -> "8500.00", "8500.50" -> "8500.50".
- * Returned as a string so no precision is lost on the way to Postgres numeric.
+ *
+ * Built on strings, never through Number(), so no precision is lost on the way
+ * to Postgres numeric. Rules:
+ * - Both "." and "," present: the last one is the decimal separator.
+ * - One kind, several times ("1,234,567"): thousands separators.
+ * - One kind, once, followed by exactly 3 digits after 1-3 non-zero digits
+ *   ("1,234"): could be either. Read as thousands, with a warning.
+ * - Thousands groups must really be groups of three ("1,2,3" is refused).
+ * - More than 2 decimals is refused, unless the extra ones are zeros ("0.500").
  */
 export function parseAmount(raw: string | undefined): Parsed<string> {
   const text = (raw ?? "").replace(/\s/g, "");
-  if (text === "") return { value: null, problem: "amount is missing" };
-  if (!/^-?[\d.,]+$/.test(text)) return { value: null, problem: `amount "${raw}" is not a number` };
+  if (text === "") return fail("amount is missing");
+  const notANumber = fail(`amount "${raw}" is not a number`);
 
-  let normalized: string;
-  const lastDot = text.lastIndexOf(".");
-  const lastComma = text.lastIndexOf(",");
+  const match = text.match(/^(-?)(\d[\d.,]*)$/);
+  if (!match) return notANumber;
+  const [, sign, body] = match;
+  const problems: string[] = [];
 
-  if (lastDot !== -1 && lastComma !== -1) {
-    // Both appear: the last one is the decimal separator.
-    const decimal = lastDot > lastComma ? "." : ",";
-    const thousands = decimal === "." ? "," : ".";
-    normalized = text.split(thousands).join("").replace(decimal, ".");
-  } else if (lastDot !== -1 || lastComma !== -1) {
-    // Only one kind: three digits after it means thousands ("12,000", "8.500").
-    const sep = lastDot !== -1 ? "." : ",";
-    const parts = text.split(sep);
-    const isThousands = parts.length > 2 || parts[parts.length - 1].length === 3;
-    normalized = isThousands ? parts.join("") : parts.join(".");
-  } else {
-    normalized = text;
+  const dots = body.split(".").length - 1;
+  const commas = body.split(",").length - 1;
+  let decimalSeparator: "." | "," | null = null;
+
+  if (dots > 0 && commas > 0) {
+    decimalSeparator = body.lastIndexOf(".") > body.lastIndexOf(",") ? "." : ",";
+  } else if (dots + commas === 1) {
+    const separator = dots ? "." : ",";
+    const [before, after] = body.split(separator);
+    const looksLikeThousands = after.length === 3 && /^[1-9]\d{0,2}$/.test(before);
+    if (looksLikeThousands) problems.push(`amount "${raw}" read as ${before}${after}`);
+    else decimalSeparator = separator;
   }
 
-  const amount = Number(normalized);
-  if (!Number.isFinite(amount)) return { value: null, problem: `amount "${raw}" is not a number` };
-  if (amount === 0) return { value: "0.00", problem: "amount is 0" };
-  return { value: amount.toFixed(2) };
+  const parts = decimalSeparator ? body.split(decimalSeparator) : [body];
+  if (parts.length > 2) return notANumber;
+  const [integerPart, decimalPart = ""] = parts;
+
+  const groups = integerPart.split(/[.,]/);
+  const validGroups =
+    groups.length === 1
+      ? /^\d+$/.test(groups[0])
+      : /^\d{1,3}$/.test(groups[0]) && groups.slice(1).every((g) => /^\d{3}$/.test(g));
+  if (!validGroups || !/^\d*$/.test(decimalPart)) return notANumber;
+  if (/[1-9]/.test(decimalPart.slice(2))) return fail(`amount "${raw}" has more than 2 decimals`);
+
+  const integer = groups.join("").replace(/^0+(?=\d)/, "");
+  if (integer.length > MAX_INTEGER_DIGITS) return fail(`amount "${raw}" is too large`);
+  const decimals = decimalPart.slice(0, 2).padEnd(2, "0");
+
+  if (/^0+$/.test(integer) && decimals === "00") return ok("0.00", "amount is 0");
+  if (sign) problems.push("amount is negative");
+  return ok(`${sign}${integer}.${decimals}`, ...problems);
 }
 
 export function parseCurrency(raw: string | undefined): Parsed<string> {
   const code = (raw ?? "").trim().toUpperCase();
-  if (code === "") return { value: null, problem: "currency is missing" };
-  if (!/^[A-Z]{3}$/.test(code)) return { value: null, problem: `currency "${raw}" is not a 3-letter code` };
-  return { value: code };
+  if (code === "") return fail("currency is missing");
+  if (!/^[A-Z]{3}$/.test(code)) return fail(`currency "${raw}" is not a 3-letter code`);
+  return ok(code);
 }
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -91,19 +121,19 @@ function utcDate(year: number, month: number, day: number): Date | null {
  */
 export function parseDate(raw: string | undefined): Parsed<Date> {
   const text = (raw ?? "").trim();
-  if (text === "") return { value: null, problem: "date is missing" };
-  const invalid = { value: null, problem: `date "${text}" does not exist` };
+  if (text === "") return fail("date is missing");
+  const invalid = fail(`date "${text}" does not exist`);
 
   let m = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (m) {
     const date = utcDate(+m[1], +m[2], +m[3]);
-    return date ? { value: date } : invalid;
+    return date ? ok(date) : invalid;
   }
 
   m = text.match(/^(\d{4})-(\d{2})-(\d{2})T[\d:.]+(Z|[+-]\d{2}:?\d{2})$/);
   if (m) {
     const date = new Date(text);
-    return utcDate(+m[1], +m[2], +m[3]) && !isNaN(date.getTime()) ? { value: date } : invalid;
+    return utcDate(+m[1], +m[2], +m[3]) && !isNaN(date.getTime()) ? ok(date) : invalid;
   }
 
   m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -112,15 +142,15 @@ export function parseDate(raw: string | undefined): Parsed<Date> {
     const date = utcDate(year, month, day);
     if (!date) return invalid;
     const ambiguous = day <= 12 && month <= 12 && day !== month;
-    return ambiguous ? { value: date, problem: `date "${text}" read as day/month` } : { value: date };
+    return ambiguous ? ok(date, `date "${text}" read as day/month`) : ok(date);
   }
 
   m = text.match(/^([A-Za-z]{3})[a-z]*\.? (\d{1,2}), (\d{4})$/);
   if (m) {
     const month = MONTHS.indexOf(m[1].toLowerCase()) + 1;
     const date = month > 0 ? utcDate(+m[3], month, +m[2]) : null;
-    return date ? { value: date } : invalid;
+    return date ? ok(date) : invalid;
   }
 
-  return { value: null, problem: `date "${text}" has an unknown format` };
+  return fail(`date "${text}" has an unknown format`);
 }

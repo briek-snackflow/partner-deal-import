@@ -92,9 +92,14 @@ An impossible date becomes empty with a warning. A row without a date never wins
 from a row with a date.
 
 **Amount.** If both `.` and `,` appear, the last one is the decimal separator.
-If only one appears and exactly three digits follow, it is a thousands separator.
-Stored as `numeric`. Different currencies are never added together.
-An empty amount, `0` or an empty currency gives a warning. I don't guess a currency.
+If one of them appears several times (`1,234,567`) it separates thousands, and the
+groups must really be three digits (`1,2,3` is refused). A single separator
+followed by exactly three digits (`8.500`, `1,234`) could be either, so it is read
+as thousands with a warning, the same way as ambiguous dates. More than two
+decimals is refused unless the extra ones are zeros (`0.500`). Parsing works on
+the text, never through a float, so nothing is rounded on the way to `numeric`.
+Different currencies are never added together. An empty, zero or negative amount
+or an empty currency gives a warning. I don't guess a currency.
 
 **Email.** Lowercased. Invalid or empty: keep the raw value and add a warning.
 

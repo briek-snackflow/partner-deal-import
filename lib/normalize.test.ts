@@ -1,66 +1,113 @@
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanText, domainKey, emailDomain, parseAmount, parseCurrency, parseDate, textKey } from "./normalize.ts";
+import {
+  cleanText, domainKey, emailDomain, parseAmount, parseCurrency, parseDate, textKey,
+} from "./normalize.ts";
 
-test("names compare without case or extra spaces", () => {
-  assert.equal(textKey("Fjord digital"), textKey("Fjord Digital"));
-  assert.equal(textKey("halvern logistics "), "halvern logistics");
-  assert.equal(cleanText("  O'Dwyer  &  Sons "), "O'Dwyer & Sons");
-  assert.equal(cleanText("   "), null);
+describe("names", () => {
+  test("compare without case or extra spaces", () => {
+    assert.equal(textKey("Fjord digital"), textKey("Fjord Digital"));
+    assert.equal(textKey("halvern logistics "), "halvern logistics");
+  });
+
+  test("clean text keeps the spelling, only fixes whitespace", () => {
+    assert.equal(cleanText("  O'Dwyer  &  Sons "), "O'Dwyer & Sons");
+    assert.equal(cleanText("Société\tBélanger"), "Société Bélanger");
+    assert.equal(cleanText("   "), null);
+    assert.equal(cleanText(undefined), null);
+  });
 });
 
-test("every way of writing a domain gives the same key", () => {
-  for (const d of ["halvern.example", "www.halvern.example", "https://halvern.example/", "HALVERN.EXAMPLE"]) {
-    assert.equal(domainKey(d), "halvern.example", d);
+describe("domains", () => {
+  test("every way of writing the sample domains gives the same key", () => {
+    for (const d of ["halvern.example", "www.halvern.example", "https://halvern.example/", "HALVERN.EXAMPLE"]) {
+      assert.equal(domainKey(d), "halvern.example", d);
+    }
+  });
+
+  test("empty is no domain", () => {
+    assert.equal(domainKey(""), null);
+    assert.equal(domainKey(undefined), null);
+  });
+
+  test("email domain", () => {
+    assert.equal(emailDomain("maria.conti@tessaly.example"), "tessaly.example");
+    assert.equal(emailDomain("not-an-email"), null);
+    assert.equal(emailDomain(null), null);
+  });
+});
+
+describe("amounts", () => {
+  const cases: [input: string, value: string | null, problems: string[], why: string][] = [
+    ["12000", "12000.00", [], "plain number"],
+    ["8500.50", "8500.50", [], "decimal point"],
+    ["12,5", "12.50", [], "decimal comma"],
+    ["12,000.00", "12000.00", [], "US: comma thousands, point decimals"],
+    ["8.500,00", "8500.00", [], "European: point thousands, comma decimals"],
+    ["1.234.567,89", "1234567.89", [], "several thousands groups"],
+    ["1,234,567", "1234567.00", [], "repeated separator can only be thousands"],
+    [" 7 200 ", "7200.00", [], "spaces are ignored"],
+    ["0.500", "0.50", [], "leading zero: can't be thousands, extra zero decimal is fine"],
+    ["12.", "12.00", [], "trailing separator"],
+    ["8.500", "8500.00", ['amount "8.500" read as 8500'], "could be 8.5 or 8500"],
+    ["10.005", "10005.00", ['amount "10.005" read as 10005'], "could be 10.005 or 10005"],
+    ["12000.999", null, ['amount "12000.999" has more than 2 decimals'], "can't be thousands after 5 digits"],
+    ["1,2,3", null, ['amount "1,2,3" is not a number'], "groups must be three digits"],
+    ["1.000,000,00", null, ['amount "1.000,000,00" is not a number'], "decimal separator twice"],
+    ["12345678901234567.89", null, ['amount "12345678901234567.89" is too large'], "doesn't fit numeric(14,2)"],
+    ["123456789012.34", "123456789012.34", [], "largest that fits, no precision lost"],
+    ["-500", "-500.00", ["amount is negative"], "kept, but flagged"],
+    ["0", "0.00", ["amount is 0"], "a deal worth nothing is suspicious"],
+    ["-0,00", "0.00", ["amount is 0"], "minus zero is zero"],
+    ["", null, ["amount is missing"], "empty"],
+    ["lots", null, ['amount "lots" is not a number'], "text"],
+    ["€500", null, ['amount "€500" is not a number'], "currency belongs in its own column"],
+    [".5", null, ['amount ".5" is not a number'], "must start with a digit"],
+  ];
+
+  for (const [input, value, problems, why] of cases) {
+    test(`"${input}": ${why}`, () => {
+      assert.deepEqual(parseAmount(input), { value, problems });
+    });
   }
-  assert.equal(domainKey(""), null);
 });
 
-test("email domain is used when the domain is missing", () => {
-  assert.equal(emailDomain("maria.conti@tessaly.example"), "tessaly.example");
-  assert.equal(emailDomain("not-an-email"), null);
+describe("currency", () => {
+  test("three letters, uppercased", () => {
+    assert.deepEqual(parseCurrency(" usd"), { value: "USD", problems: [] });
+  });
+
+  test("missing or wrong is flagged, never guessed", () => {
+    assert.deepEqual(parseCurrency(""), { value: null, problems: ["currency is missing"] });
+    assert.deepEqual(parseCurrency("€"), { value: null, problems: ['currency "€" is not a 3-letter code'] });
+  });
 });
 
-test("amounts in US and European notation", () => {
-  assert.deepEqual(parseAmount("12000"), { value: "12000.00" });
-  assert.deepEqual(parseAmount("12,000.00"), { value: "12000.00" });
-  assert.deepEqual(parseAmount("8.500,00"), { value: "8500.00" });
-  assert.deepEqual(parseAmount("8500.50"), { value: "8500.50" });
-  assert.deepEqual(parseAmount("8.500"), { value: "8500.00" });
-  assert.deepEqual(parseAmount("12,5"), { value: "12.50" });
-});
+describe("dates", () => {
+  const iso = (raw: string) => parseDate(raw).value?.toISOString() ?? null;
 
-test("suspicious amounts get a warning", () => {
-  assert.equal(parseAmount("").value, null);
-  assert.equal(parseAmount("").problem, "amount is missing");
-  assert.deepEqual(parseAmount("0"), { value: "0.00", problem: "amount is 0" });
-  assert.equal(parseAmount("lots").value, null);
-});
+  test("every format in the sample file", () => {
+    assert.equal(iso("2026-11-03"), "2026-11-03T00:00:00.000Z");
+    assert.equal(iso("2026-11-04T09:15:00Z"), "2026-11-04T09:15:00.000Z");
+    assert.equal(iso("Nov 6, 2026"), "2026-11-06T00:00:00.000Z");
+    assert.equal(iso("25/11/2026"), "2026-11-25T00:00:00.000Z");
+  });
 
-test("currency must be a 3-letter code, never guessed", () => {
-  assert.deepEqual(parseCurrency(" usd"), { value: "USD" });
-  assert.deepEqual(parseCurrency(""), { value: null, problem: "currency is missing" });
-});
+  test("slash dates are day/month, with a warning when they could be either", () => {
+    assert.deepEqual(parseDate("05/11/2026").problems, ['date "05/11/2026" read as day/month']);
+    assert.equal(iso("05/11/2026"), "2026-11-05T00:00:00.000Z");
+    assert.deepEqual(parseDate("25/11/2026").problems, [], "25 can only be the day");
+    assert.deepEqual(parseDate("05/05/2026").problems, [], "same either way");
+  });
 
-const iso = (r: ReturnType<typeof parseDate>) => r.value?.toISOString();
+  test("dates that don't exist are empty with a warning", () => {
+    for (const raw of ["2026-13-01", "31/02/2026", "2026-02-29"]) {
+      assert.deepEqual(parseDate(raw), { value: null, problems: [`date "${raw}" does not exist`] }, raw);
+    }
+  });
 
-test("all date formats in the file", () => {
-  assert.equal(iso(parseDate("2026-11-03")), "2026-11-03T00:00:00.000Z");
-  assert.equal(iso(parseDate("2026-11-04T09:15:00Z")), "2026-11-04T09:15:00.000Z");
-  assert.equal(iso(parseDate("Nov 6, 2026")), "2026-11-06T00:00:00.000Z");
-  assert.equal(iso(parseDate("25/11/2026")), "2026-11-25T00:00:00.000Z");
-});
-
-test("slash dates are day/month, with a warning when it could be either", () => {
-  const r = parseDate("05/11/2026");
-  assert.equal(iso(r), "2026-11-05T00:00:00.000Z");
-  assert.match(r.problem!, /read as day\/month/);
-  assert.equal(parseDate("25/11/2026").problem, undefined);
-});
-
-test("dates that don't exist are empty with a warning", () => {
-  assert.equal(parseDate("2026-13-01").value, null);
-  assert.match(parseDate("2026-13-01").problem!, /does not exist/);
-  assert.equal(parseDate("31/02/2026").value, null);
-  assert.equal(parseDate("someday").value, null);
+  test("unknown formats are not guessed", () => {
+    assert.deepEqual(parseDate("someday"), { value: null, problems: ['date "someday" has an unknown format'] });
+    assert.deepEqual(parseDate(""), { value: null, problems: ["date is missing"] });
+  });
 });

@@ -50,9 +50,7 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
   const amount = parseAmount(raw.amount);
   const currency = parseCurrency(raw.currency);
   const date = parseDate(raw.submitted_at);
-  note(amount.problem);
-  note(currency.problem);
-  note(date.problem);
+  problems.push(...amount.problems, ...currency.problems, ...date.problems);
 
   // Only these two make a row unusable. Everything else is a warning.
   const rejections: string[] = [];
