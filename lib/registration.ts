@@ -1,5 +1,6 @@
 import {
-  cleanText, companyKey, emailDomain, isPersonalMailDomain, parseDomain, isValidEmail, parseAmount, parseCurrency, parseDate, textKey,
+  cleanText, companyKey, emailDomain, isPersonalMailDomain, isValidEmail,
+  parseAmount, parseCurrency, parseDate, parseDomain, textKey,
 } from "./normalize.ts";
 
 export type RawRow = Record<string, string>;
@@ -20,7 +21,8 @@ export type Registration = {
   company: string | null;
   domain: string | null;
   contactEmail: string | null;
-  dealKey: string | null;
+  /** Empty when the deal has no name: unnamed deals at one customer count as one. */
+  dealKey: string;
   dealName: string | null;
   amount: string | null;
   currency: string | null;
@@ -29,14 +31,14 @@ export type Registration = {
 
 export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: number): Registration {
   const problems: string[] = [];
-  const note = (problem?: string) => { if (problem) problems.push(problem); };
 
   const partnerName = cleanText(raw.partner);
   const company = cleanText(raw.company);
 
-  const email = textKey(raw.contact_email);
-  if (!email) note("contact email is missing");
-  else if (!isValidEmail(email)) note(`contact email "${email}" is not valid`);
+  // Lowercased: in practice nobody treats the part before @ as case sensitive.
+  const email = cleanText(raw.contact_email)?.toLowerCase() ?? null;
+  if (!email) problems.push("contact email is missing");
+  else if (!isValidEmail(email)) problems.push(`contact email "${email}" is not valid`);
 
   // Who is the customer: domain first, then the email's domain, then the name.
   const domainInput = parseDomain(raw.domain);
@@ -45,10 +47,10 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
   const fromEmail = emailDomain(email);
   if (!domain && fromEmail) {
     if (isPersonalMailDomain(fromEmail)) {
-      note(`no usable domain, and ${fromEmail} is a personal mail provider, so the company name is used`);
+      problems.push(`no usable domain, and ${fromEmail} is a personal mail provider, so the company name is used`);
     } else {
       domain = fromEmail;
-      note("no usable domain, used the email domain");
+      problems.push("no usable domain, used the email domain");
     }
   }
   // Without a domain the name is the key, marked so it can't clash with a domain.
@@ -56,7 +58,7 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
   const customerKey = domain ?? (nameKey ? `name:${nameKey}` : null);
 
   const dealName = cleanText(raw.deal_name);
-  if (!dealName) note("deal name is missing");
+  if (!dealName) problems.push("deal name is missing");
 
   const amount = parseAmount(raw.amount);
   const currency = parseCurrency(raw.currency);
