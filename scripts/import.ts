@@ -6,7 +6,13 @@ import { saveRegistrations } from "../lib/store.ts";
 
 const file = process.argv[2] ?? "data/deals.csv";
 
-const registrations = readRegistrations(readFileSync(file, "utf8"), basename(file));
+let registrations;
+try {
+  registrations = readRegistrations(readFileSync(file, "utf8"), basename(file));
+} catch (error) {
+  console.error(`${file} was not imported. ${(error as Error).message}`);
+  process.exit(1);
+}
 await saveRegistrations(basename(file), registrations);
 
 const rejected = registrations.filter((r) => r.status === "rejected");

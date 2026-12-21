@@ -18,7 +18,7 @@ npm test                 # rules and the expected result on the sample file
 Importing works in two ways, with the same code behind both: the upload form on
 the page, or `npm run import -- path/to/file.csv`. Importing a file with the same
 name again replaces its rows instead of adding them twice. A file without the
-expected columns is refused as a whole. Uploads are limited to 1 MB (the Next.js default).
+expected columns, or without any rows, is refused as a whole before anything is stored. Uploads are limited to 1 MB (the Next.js default).
 The database password is in `docker-compose.yml` on purpose. It's a local demo
 database that only listens on localhost, and you can run it without any setup.
 

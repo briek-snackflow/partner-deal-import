@@ -4,6 +4,11 @@ import { readFileSync } from "node:fs";
 import { readRegistrations } from "./csv.ts";
 import { groupDeals } from "./deals.ts";
 
+/** Builds a CSV with the expected header from short rows, for scenario tests. */
+function csv(...rows: string[]): string {
+  return "partner,company,domain,contact_email,deal_name,amount,currency,submitted_at\n" + rows.join("\n") + "\n";
+}
+
 // Runs on the real sample file and checks the result I worked out by hand (see README).
 const registrations = readRegistrations(readFileSync("data/deals.csv", "utf8"), "deals.csv");
 const partners = groupDeals(registrations);
@@ -65,8 +70,21 @@ test("bad values are kept as warnings, not as reasons to drop the deal", () => {
   assert.equal(dunmore.current.problems.length, 3); // email, amount 0, date
 });
 
-test("a file without the expected columns is refused as a whole", () => {
-  assert.throws(() => readRegistrations("name,price\nfoo,1\n", "other.csv"), /Missing columns: partner, company/);
+test("a file that can't be a deal export is refused before anything is stored", () => {
+  assert.throws(() => readRegistrations("name,price\nfoo,1\n", "x.csv"), /Missing columns: partner, company/);
+  assert.throws(() => readRegistrations("name,price\n", "x.csv"), /Missing columns/, "header only, wrong columns");
+  assert.throws(() => readRegistrations(csv(), "x.csv"), /header but no rows/, "right header, no rows");
+  assert.throws(() => readRegistrations("", "x.csv"), /empty/);
+});
+
+test("extra columns and spaces around column names are fine", () => {
+  const rows = readRegistrations(
+    " partner , company,domain,contact_email,deal_name,amount,currency,submitted_at,notes\n" +
+      "Lumen,Acme,acme.example,a@acme.example,Deal,1,EUR,2026-11-01,call back\n",
+    "extra.csv",
+  );
+  assert.equal(rows[0].partnerName, "Lumen");
+  assert.equal(rows[0].status, "imported");
 });
 
 test("a later file updates a deal from an earlier file", () => {
@@ -82,10 +100,6 @@ test("a later file updates a deal from an earlier file", () => {
   assert.equal(brightmoor.submissions.length, 3);
 });
 
-/** Builds a CSV with the expected header from short rows, for scenario tests. */
-function csv(...rows: string[]): string {
-  return "partner,company,domain,contact_email,deal_name,amount,currency,submitted_at\n" + rows.join("\n") + "\n";
-}
 
 test("two companies using gmail are not the same customer", () => {
   const rows = readRegistrations(
