@@ -3,6 +3,23 @@
 Imports `data/deals.csv` and shows a deduplicated list of deals per partner.
 The original brief is in [TASK.md](TASK.md).
 
+## Run it
+
+You need Node.js 20 or newer and Docker.
+
+```sh
+npm install
+docker compose up -d     # Postgres on localhost:5433, creates the table
+npm run import           # reads data/deals.csv into the database
+npm run dev              # http://localhost:3000
+npm test                 # rules and the expected result on the sample file
+```
+
+The import can be run again: it replaces the rows of that file instead of adding them twice.
+Another file: `npm run import -- path/to/file.csv`.
+The database password is in `docker-compose.yml` on purpose. It's a local demo
+database that only listens on localhost, and you can run it without any setup.
+
 ## How I approached it
 
 Before writing code I read the CSV row by row. The spec is one sentence, so the
@@ -97,9 +114,47 @@ Checked by hand before building:
 
 ### Plan
 
+This is the plan I wrote before building. Each step is one or more commits.
+
 1. This README: what I saw and the rules
 2. Next.js, Postgres (docker compose) and the schema
 3. Normalising as small functions, with tests for each rule
 4. Import script that stores every row with its status and warnings
 5. Page with deals per partner, and an import report
-6. Finish the README: how to run, choices, what's next, time spent
+6. Finish the README
+
+## Choices
+
+- **Store every row, merge when reading.** The table has one row per CSV line,
+  with the raw values, the clean values and the problems. Deduplication happens
+  in `lib/deals.ts` when the page loads. Nothing is thrown away, and if a rule
+  changes you don't have to import again.
+- **Rules as plain functions.** `lib/normalize.ts` has no database or framework in
+  it, so every rule can be tested on its own. `lib/deals.test.ts` runs on the
+  real sample file and checks the counts I worked out by hand first.
+- **Plain SQL with `pg`, no ORM.** One table and two queries don't need an ORM.
+- **`csv-parse` instead of splitting on commas.** `"Orrin, Vale & Co"` and
+  `"12,000.00"` have commas inside quotes.
+- **The import is a script, not an upload form.** The brief asks to import one
+  file. A command is enough for that, and easy to run.
+- **Conflicts are shown, not solved.** Which partner gets a deal is a business
+  rule I don't know. The page shows who registered the customer first, so a
+  person can decide.
+- **Dates on screen as "5 Nov 2026".** That can't be misread, unlike 05/11.
+- **Hardly any styling.** It's a list, the point is that the data is right.
+
+## With more time
+
+- Ask the vendor how they decide conflicts (first registration wins? a time
+  window?) and build that rule.
+- Fuzzy matching on deal names within one partner, for "licence" vs "license",
+  with a person confirming the match instead of merging automatically.
+- Let someone resolve warnings in the app (confirm a date, fill in a currency).
+- Upload a file in the browser, and keep a history of imports.
+- Deduplicate in SQL instead of in memory once there are many thousands of rows.
+- A check that a known date format is used per partner: a partner that always
+  sends day/month doesn't need the warning every time.
+
+## Time spent
+
+About _ hours.

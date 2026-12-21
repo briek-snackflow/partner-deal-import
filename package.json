@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "import": "tsx scripts/import.ts data/deals.csv",
+    "import": "tsx scripts/import.ts",
     "test": "tsx --test lib/*.test.ts"
   },
   "dependencies": {

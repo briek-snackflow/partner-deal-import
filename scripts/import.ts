@@ -4,11 +4,7 @@ import { readRegistrations } from "../lib/csv.ts";
 import { pool } from "../lib/db.ts";
 import { saveRegistrations } from "../lib/store.ts";
 
-const file = process.argv[2];
-if (!file) {
-  console.error("Usage: npm run import -- <file.csv>");
-  process.exit(1);
-}
+const file = process.argv[2] ?? "data/deals.csv";
 
 const registrations = readRegistrations(readFileSync(file, "utf8"));
 await saveRegistrations(basename(file), registrations);
