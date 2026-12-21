@@ -55,8 +55,8 @@ Every field exists in three forms:
 - **key**: only used to compare. Lowercase, noise removed. Never shown.
 
 So I never "fix" names by changing capitals. That would break `O'Dwyer`,
-`Société` or `BV`. Comparing happens on the key, the screen shows the name as
-the partner wrote it.
+`Société` or `BV`. Comparing happens on the key, the screen always shows a
+spelling that a partner really used.
 
 **Partner.** Key: trimmed, single spaces, lowercase. Shown with the spelling that
 appears most often. A row without a partner is rejected, because there is no one
