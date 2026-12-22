@@ -1,6 +1,6 @@
 import {
   cleanText, companyKey, emailDomain, isPersonalMailDomain, isValidEmail,
-  parseAmount, parseCurrency, parseDate, parseDomain, textKey, type Separator,
+  parseAmount, parseCurrency, parseDate, parseDomain, textKey, type DateOrder, type Separator,
 } from "./normalize.ts";
 
 export type RawRow = Record<string, string>;
@@ -30,7 +30,7 @@ export type Registration = {
 };
 
 /** What is known about how the partner writes values, read from the whole file. */
-export type Formats = { decimalSeparator?: Separator | null };
+export type Formats = { decimalSeparator?: Separator | null; dateOrder?: DateOrder | null };
 
 export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: number, formats: Formats = {}): Registration {
   const problems: string[] = [];
@@ -65,7 +65,7 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
 
   const amount = parseAmount(raw.amount, formats.decimalSeparator);
   const currency = parseCurrency(raw.currency);
-  const date = parseDate(raw.submitted_at);
+  const date = parseDate(raw.submitted_at, formats.dateOrder);
   problems.push(...amount.problems, ...currency.problems, ...date.problems);
 
   // Only these two make a row unusable. Everything else is a warning.

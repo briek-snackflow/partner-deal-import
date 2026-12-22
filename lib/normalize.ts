@@ -205,11 +205,32 @@ function utcDate(year: number, month: number, day: number): Date | null {
 }
 
 /**
- * Accepts 2026-11-03, 2026-11-04T09:15:00Z, 05/11/2026 (day/month) and "Nov 6, 2026".
+ * Accepts 2026-11-03, 2026-11-04T09:15:00Z, 05/11/2026 and "Nov 6, 2026".
+ * Slash dates follow `order` when the partner's other dates show it. Without it
+ * they are read as day/month, with a warning when they could be either.
  * A date without a time is stored as midnight UTC. A time without a time zone is
  * refused: it would be a guess which moment it means.
  */
-export function parseDate(raw: string | undefined): Parsed<Date> {
+/** How a partner writes slash dates: 05/11/2026 is day/month or month/day. */
+export type DateOrder = "day/month" | "month/day";
+
+/**
+ * Read from the slash dates that can only mean one thing: a first number above 12
+ * is a day, a second number above 12 is a day too. Null without such a date, or
+ * when the evidence disagrees.
+ */
+export function detectDateOrder(values: string[]): DateOrder | null {
+  const seen = new Set<DateOrder>();
+  for (const value of values) {
+    const m = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/\d{4}$/);
+    if (!m) continue;
+    if (+m[1] > 12 && +m[2] <= 12) seen.add("day/month");
+    if (+m[2] > 12 && +m[1] <= 12) seen.add("month/day");
+  }
+  return seen.size === 1 ? [...seen][0] : null;
+}
+
+export function parseDate(raw: string | undefined, order: DateOrder | null = null): Parsed<Date> {
   const text = (raw ?? "").trim();
   if (text === "") return fail("date is missing");
   const invalid = fail(`date "${text}" does not exist`);
@@ -228,6 +249,12 @@ export function parseDate(raw: string | undefined): Parsed<Date> {
 
   m = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (m) {
+    // When the partner's other dates show the order, follow it without a warning.
+    if (order) {
+      const [day, month] = order === "day/month" ? [+m[1], +m[2]] : [+m[2], +m[1]];
+      const date = utcDate(+m[3], month, day);
+      return date ? ok(date) : invalid;
+    }
     const [day, month, year] = [+m[1], +m[2], +m[3]];
     if (month > 12 && day <= 12) return fail(`date "${text}" looks like month/day, not guessed`);
     const date = utcDate(year, month, day);

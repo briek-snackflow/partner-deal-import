@@ -1,6 +1,6 @@
 import { CsvError, parse } from "csv-parse/sync";
-import { detectDecimalSeparator, textKey } from "./normalize.ts";
-import { toRegistration, type RawRow, type Registration } from "./registration.ts";
+import { detectDateOrder, detectDecimalSeparator, textKey } from "./normalize.ts";
+import { toRegistration, type Formats, type RawRow, type Registration } from "./registration.ts";
 
 export const COLUMNS = [
   "partner", "company", "domain", "contact_email", "deal_name", "amount", "currency", "submitted_at",
@@ -39,20 +39,24 @@ export function readRegistrations(csv: string, sourceFile: string): Registration
   if (missing.length) throw new ImportError(`Missing columns: ${missing.join(", ")}`);
   if (rows.length === 0) throw new ImportError("The file has a header but no rows.");
 
-  // Partners write numbers differently, also within one file. Each partner's
-  // unambiguous amounts decide how to read their ambiguous ones.
-  const amountsPerPartner = new Map<string, string[]>();
+  // Partners write numbers and dates differently, also within one file. Each
+  // partner's values that can only mean one thing decide how to read the rest.
+  const rowsPerPartner = new Map<string, RawRow[]>();
   for (const raw of rows) {
     const partner = textKey(raw.partner) ?? "";
-    const amounts = amountsPerPartner.get(partner);
-    if (amounts) amounts.push(raw.amount ?? "");
-    else amountsPerPartner.set(partner, [raw.amount ?? ""]);
+    const list = rowsPerPartner.get(partner);
+    if (list) list.push(raw);
+    else rowsPerPartner.set(partner, [raw]);
   }
-  const decimalSeparators = new Map(
-    [...amountsPerPartner].map(([partner, amounts]) => [partner, detectDecimalSeparator(amounts)]),
+  const formats = new Map<string, Formats>(
+    [...rowsPerPartner].map(([partner, partnerRows]) => [
+      partner,
+      {
+        decimalSeparator: detectDecimalSeparator(partnerRows.map((r) => r.amount ?? "")),
+        dateOrder: detectDateOrder(partnerRows.map((r) => r.submitted_at ?? "")),
+      },
+    ]),
   );
 
-  return rows.map((raw, i) =>
-    toRegistration(raw, sourceFile, i + 2, { decimalSeparator: decimalSeparators.get(textKey(raw.partner) ?? "") }),
-  );
+  return rows.map((raw, i) => toRegistration(raw, sourceFile, i + 2, formats.get(textKey(raw.partner) ?? "")));
 }

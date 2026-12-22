@@ -112,6 +112,29 @@ describe("files", () => {
     assert.throws(() => readRegistrations("", "x.csv"), /empty/);
   });
 
+  test("each partner's date order is read from their own dates", () => {
+    const rows = readRegistrations(
+      csv(
+        "Fjord,Acme,acme.example,,One,1,EUR,20/09/2026",
+        "Fjord,Acme,acme.example,,Two,1,EUR,05/11/2026",
+        "Lumen,Acme,acme.example,,One,1,EUR,09/20/2026",
+        "Lumen,Acme,acme.example,,Two,1,EUR,05/11/2026",
+        "Redwood,Acme,acme.example,,One,1,EUR,05/11/2026",
+      ),
+      "dates.csv",
+    );
+    assert.deepEqual(
+      rows.map((r) => [r.partnerName, r.submittedAt?.toISOString().slice(0, 10), r.problems.filter((p) => p.startsWith("date"))]),
+      [
+        ["Fjord", "2026-09-20", []],
+        ["Fjord", "2026-11-05", []],
+        ["Lumen", "2026-09-20", []],
+        ["Lumen", "2026-05-11", []],
+        ["Redwood", "2026-11-05", ['date "05/11/2026" read as day/month']],
+      ],
+    );
+  });
+
   test("extra columns and spaces around column names are fine", () => {
     const [row] = readRegistrations(
       ` partner , ${HEADER.split(",").slice(1).join(",")},notes\n` +

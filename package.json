@@ -8,7 +8,8 @@
     "start": "next start",
     "import": "tsx scripts/import.ts",
     "test": "tsx --test lib/*.test.ts",
-    "typecheck": "next typegen && tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit",
+    "measure": "tsx scripts/measure.ts"
   },
   "dependencies": {
     "csv-parse": "^7.0.3",
