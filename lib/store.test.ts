@@ -41,7 +41,7 @@ describe("storing registrations", { skip: !available && "Postgres is not running
     const outcome = (rows: typeof before) =>
       groupDeals(rows).map((p) => [
         p.partnerName,
-        p.deals.map((d) => [d.customerName, d.submissions.map((s) => s.rowNumber), d.firstRegisteredBy]),
+        p.deals.map((d) => [d.customerName, d.submissions.map((s) => s.rowNumber), d.claim]),
       ]);
     assert.deepEqual(outcome(loaded), outcome(before));
   });
