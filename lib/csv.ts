@@ -44,7 +44,9 @@ export function readRegistrations(csv: string, sourceFile: string): Registration
   const amountsPerPartner = new Map<string, string[]>();
   for (const raw of rows) {
     const partner = textKey(raw.partner) ?? "";
-    amountsPerPartner.set(partner, [...(amountsPerPartner.get(partner) ?? []), raw.amount ?? ""]);
+    const amounts = amountsPerPartner.get(partner);
+    if (amounts) amounts.push(raw.amount ?? "");
+    else amountsPerPartner.set(partner, [raw.amount ?? ""]);
   }
   const decimalSeparators = new Map(
     [...amountsPerPartner].map(([partner, amounts]) => [partner, detectDecimalSeparator(amounts)]),
