@@ -174,6 +174,53 @@ This is the plan, agreed before building. Each step is one or more commits.
 7. Added later: upload a CSV from the page
 8. Review round: fix what an independent review found, each with a test
 
+## Round 2
+
+The brief is in [docs/round-2-brief.md](docs/round-2-brief.md), the feedback on round 1
+in [docs/round-1-feedback.md](docs/round-1-feedback.md). The rules I give the
+assistant are in [CLAUDE.md](CLAUDE.md).
+
+### What I saw in the full export
+
+Measured with a small script before writing code:
+
+- 50,000 rows, 6.6 MB, 40 partners. The brief says it's one partner's export,
+  but it holds 40 different partners. I treat it as a normal multi-partner import.
+- The upload fails because a Next.js server action accepts 1 MB by default.
+- All 3,005 customers were registered by more than one partner. Flagging conflicts
+  per customer, as in round 1, would flag every single customer.
+- Same customer and same deal name at more than one partner: 8,953 times.
+  In 2,484 of those, the first submission of two partners is on the same day,
+  and dates have no time. "First submitter keeps the deal" can't decide those.
+- Slash dates are clearly day/month (2,959 have a day above 12, none a month above
+  12), yet 2,106 of them would get the "read as day/month" warning.
+- Amounts are only `12000` or `12,000.00`, so the fragile thousands guess from the
+  review comment doesn't occur in this file. It still needs fixing.
+- No subdomains, `€` amounts or `15k`: those points from the feedback don't come
+  up, so I leave them alone.
+
+### Questions I asked, and what I assume until I hear back
+
+1. **What is "the same deal" between partners?** Assumption: same customer (domain)
+   and same deal name. "phase 2" is a different deal.
+2. **Same-day submissions?** Assumption: nobody wins automatically; the deal is
+   marked "same day, needs a decision".
+3. **How private is the partner link?** Assumption: an unguessable secret link per
+   partner, no login. The partner sees only their own deals, with "kept" or "lost
+   to another partner", without the other partner's name.
+
+### Plan
+
+One pull request per step, each built on the previous one.
+
+1. This plan and the assistant rules
+2. The two review comments: a fixed upload error message, and no more guessing
+   on amounts. Failing tests first.
+3. The full export: measure first, then fix what breaks (upload limit, one page
+   with all deals), and read the date format per file. Numbers and screenshots.
+4. First submitter keeps the deal. Failing tests first, screenshots before and after.
+5. A link per partner, with small migrations so a schema change keeps the data.
+
 ## Choices
 
 - **Store every row, merge when reading.** The table has one row per CSV line,
