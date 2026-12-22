@@ -1,5 +1,6 @@
-// Runs against the Postgres from docker-compose.yml. Skipped (not failed) when
-// it isn't running, so `npm test` still works without Docker.
+// Runs against the Postgres from docker-compose.yml. When it isn't running this
+// fails, so a broken database layer can't pass as green. To run only the other
+// tests on purpose: SKIP_DB_TESTS=1 npm test
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +10,12 @@ import { groupDeals } from "./deals.ts";
 import { migrate } from "./migrate.ts";
 import { loadRegistrations, saveRegistrations } from "./store.ts";
 
-const available = await pool.query("select 1").then(() => true, () => false);
+const skip = process.env.SKIP_DB_TESTS === "1";
+if (!skip) {
+  await pool.query("select 1").catch((error) => {
+    throw new Error("Postgres is not running: docker compose up -d (or SKIP_DB_TESTS=1 npm test)", { cause: error });
+  });
+}
 // Unique names, so the tests never touch rows imported by hand.
 const file = (name: string) => `test-${process.pid}-${name}.csv`;
 const sample = readFileSync("data/deals.csv", "utf8");
@@ -18,7 +24,7 @@ async function rowsOf(sourceFile: string) {
   return (await loadRegistrations()).filter((r) => r.sourceFile === sourceFile);
 }
 
-describe("storing registrations", { skip: !available && "Postgres is not running (docker compose up -d)" }, () => {
+describe("storing registrations", { skip: skip && "SKIP_DB_TESTS=1" }, () => {
   before(() => migrate(pool));
 
   after(async () => {

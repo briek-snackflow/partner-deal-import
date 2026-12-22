@@ -16,8 +16,9 @@ npm test                 # rules, the full expected result, and the database
 npm run typecheck        # TypeScript, after Next generates its type files
 ```
 
-The database tests use their own file names and clean up after themselves. They
-are skipped when Postgres isn't running.
+The database tests use their own file names and clean up after themselves. Without
+Postgres they fail with a message saying so, so a broken database layer can't
+pass as green. `SKIP_DB_TESTS=1 npm test` skips them on purpose.
 
 The tables come from the files in `db/migrations`. `npm run migrate` runs the
 ones that haven't run yet (`import`, `dev` and `start` do that first), so a
