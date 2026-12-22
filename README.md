@@ -30,6 +30,11 @@ Importing works in two ways, with the same code behind both: the upload form on
 the page, or `npm run import -- path/to/file.csv`. Importing a file with the same
 name again replaces its rows instead of adding them twice. A file without the
 expected columns, or without any rows, is refused as a whole before anything is stored. Uploads are limited to 20 MB.
+**Vendor login.** Everything except a partner's own page (`/p/<token>`) is for the
+vendor and asks for a password, `ADMIN_PASSWORD` (any user name). `npm run dev`
+works without one. A production build (`npm run build && ADMIN_PASSWORD=… npm start`)
+stays closed until it is set.
+
 The database password is in `docker-compose.yml` on purpose. It's a local demo
 database that only listens on localhost, and you can run it without any setup.
 
@@ -330,6 +335,15 @@ and a status per deal: kept, lost to another partner, or needs a decision.
   reaches the database.
 - **The page isn't indexed** (`noindex`) and sends no referrer, so the link
   doesn't end up in a search engine or in another site's logs.
+- **The rest needs the vendor password.** Without that, a partner could remove
+  `/p/<token>` from its link and see every partner's deals and links. `proxy.ts`
+  only lets through reading a `/p/` page. Everything else needs HTTP Basic auth
+  with `ADMIN_PASSWORD`; without a password it is open in `next dev` and closed in
+  production. The upload action checks the password itself too, as the Next.js
+  docs advise, because a server action can be posted to any path. Checked with
+  curl on a production build: overview, import report and partner admin pages
+  401 without the password and 200 with it; a partner link 200 without it; a POST
+  to a partner link 401. Uploading with the password works in the browser.
 - The page of the largest partner (1,186 deals) loads in 0.74–0.87 s (778 kB).
 
 The new table came with **migrations** (feedback point 5). The schema is now
@@ -399,14 +413,12 @@ Janis wrote that none of them needed fixing in round 2 unless I ran into them.
 - A way to record the decision for a same-day deal, so it stops showing up.
 - Let someone resolve warnings in the app (confirm a date, fill in a currency).
 - A history of imports, and a way to remove a file that was imported by mistake.
-- A login before anything goes online. Right now anyone who can open the page can
-  upload a file, which is fine on your own machine but not on a server. Uploads
-  should then also be stored under a server-made id instead of the file name, so
-  one person's `deals.csv` can't replace another's.
+- Real vendor accounts instead of one shared password, and uploads stored under
+  a server-made id instead of the file name, so one person's `deals.csv` can't
+  replace another's.
 - Store the grouped result after each import instead of grouping per request,
   once there are a few hundred thousand rows (50,000 takes under a second now).
 - A button to replace a partner's link, for when one is sent to the wrong person.
-- A login for the overview: it shows every partner's link.
 
 ## Time spent
 
