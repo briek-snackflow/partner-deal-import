@@ -16,7 +16,13 @@ test("a problem with the file itself is explained to the person uploading", asyn
   assert.match(result!.message, /Missing columns: partner/);
 });
 
-test("an unexpected error shows a fixed message, not the details", async () => {
+test("broken CSV is explained without the parser's internals", async () => {
+  const result = await importUpload("broken.csv", 'partner,company\n"Lumen,Acme\n', async () => {});
+  assert.deepEqual(result, { ok: false, message: "broken.csv was not imported. The file is not valid CSV (around line 2)." });
+});
+
+test("an unexpected error shows a fixed message, not the details", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
   const failingSave = async () => {
     throw new Error('relation "registrations" does not exist');
   };
@@ -25,4 +31,6 @@ test("an unexpected error shows a fixed message, not the details", async () => {
     ok: false,
     message: "deals.csv was not imported because of an unexpected error. Nothing was changed.",
   });
+  assert.equal(log.mock.callCount(), 1, "the details go to the log");
+  assert.match(String(log.mock.calls[0].arguments[1]), /relation "registrations" does not exist/);
 });

@@ -1,9 +1,15 @@
-import { parse } from "csv-parse/sync";
+import { CsvError, parse } from "csv-parse/sync";
 import { toRegistration, type RawRow, type Registration } from "./registration.ts";
 
 export const COLUMNS = [
   "partner", "company", "domain", "contact_email", "deal_name", "amount", "currency", "submitted_at",
 ];
+
+/**
+ * Something wrong with the file itself. The message is written for the person
+ * importing it and contains nothing internal, so it is safe to show.
+ */
+export class ImportError extends Error {}
 
 /**
  * Reads the whole file. Line 1 is the header, so the first deal is line 2.
@@ -15,16 +21,22 @@ export const COLUMNS = [
  */
 export function readRegistrations(csv: string, sourceFile: string): Registration[] {
   let header: string[] = [];
-  const rows: RawRow[] = parse(csv, {
-    bom: true,
-    skip_empty_lines: true,
-    columns: (names: string[]) => (header = names.map((n) => n.trim())),
-  });
+  let rows: RawRow[];
+  try {
+    rows = parse(csv, {
+      bom: true,
+      skip_empty_lines: true,
+      columns: (names: string[]) => (header = names.map((n) => n.trim())),
+    });
+  } catch (error) {
+    if (error instanceof CsvError) throw new ImportError(`The file is not valid CSV (around line ${error.lines}).`);
+    throw error;
+  }
 
   const missing = COLUMNS.filter((c) => !header.includes(c));
-  if (header.length === 0) throw new Error("The file is empty.");
-  if (missing.length) throw new Error(`Missing columns: ${missing.join(", ")}`);
-  if (rows.length === 0) throw new Error("The file has a header but no rows.");
+  if (header.length === 0) throw new ImportError("The file is empty.");
+  if (missing.length) throw new ImportError(`Missing columns: ${missing.join(", ")}`);
+  if (rows.length === 0) throw new ImportError("The file has a header but no rows.");
 
   return rows.map((raw, i) => toRegistration(raw, sourceFile, i + 2));
 }
