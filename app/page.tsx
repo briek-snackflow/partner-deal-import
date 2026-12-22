@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { groupDeals } from "@/lib/deals";
+import { groupDeals, type Claim, type Deal } from "@/lib/deals";
 import { loadRegistrations } from "@/lib/store";
 import { UploadForm } from "./upload-form";
 
@@ -31,7 +31,9 @@ export default async function Home() {
               <th>Partner</th>
               <th className="num">Deals</th>
               <th className="num">Submissions</th>
-              <th className="num">Customer also at another partner</th>
+              <th className="num">Kept</th>
+              <th className="num">Lost</th>
+              <th className="num">Needs a decision</th>
               <th className="num">Deals with a warning</th>
             </tr>
           </thead>
@@ -43,7 +45,9 @@ export default async function Home() {
                 </td>
                 <td className="num">{p.deals.length}</td>
                 <td className="num">{p.deals.reduce((n, d) => n + d.submissions.length, 0)}</td>
-                <td className="num">{p.deals.filter((d) => d.alsoRegisteredBy.length > 0).length}</td>
+                <td className="num">{count(p.deals, "kept")}</td>
+                <td className="num">{count(p.deals, "lost")}</td>
+                <td className="num">{count(p.deals, "same day") + count(p.deals, "no date")}</td>
                 <td className="num">{p.deals.filter((d) => d.current.problems.length > 0).length}</td>
               </tr>
             ))}
@@ -53,3 +57,5 @@ export default async function Home() {
     </main>
   );
 }
+
+const count = (deals: Deal[], outcome: Claim["outcome"]) => deals.filter((d) => d.claim.outcome === outcome).length;
