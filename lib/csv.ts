@@ -1,4 +1,5 @@
 import { CsvError, parse } from "csv-parse/sync";
+import { detectDecimalSeparator, textKey } from "./normalize.ts";
 import { toRegistration, type RawRow, type Registration } from "./registration.ts";
 
 export const COLUMNS = [
@@ -38,5 +39,18 @@ export function readRegistrations(csv: string, sourceFile: string): Registration
   if (missing.length) throw new ImportError(`Missing columns: ${missing.join(", ")}`);
   if (rows.length === 0) throw new ImportError("The file has a header but no rows.");
 
-  return rows.map((raw, i) => toRegistration(raw, sourceFile, i + 2));
+  // Partners write numbers differently, also within one file. Each partner's
+  // unambiguous amounts decide how to read their ambiguous ones.
+  const amountsPerPartner = new Map<string, string[]>();
+  for (const raw of rows) {
+    const partner = textKey(raw.partner) ?? "";
+    amountsPerPartner.set(partner, [...(amountsPerPartner.get(partner) ?? []), raw.amount ?? ""]);
+  }
+  const decimalSeparators = new Map(
+    [...amountsPerPartner].map(([partner, amounts]) => [partner, detectDecimalSeparator(amounts)]),
+  );
+
+  return rows.map((raw, i) =>
+    toRegistration(raw, sourceFile, i + 2, { decimalSeparator: decimalSeparators.get(textKey(raw.partner) ?? "") }),
+  );
 }

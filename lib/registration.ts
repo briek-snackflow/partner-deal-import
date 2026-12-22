@@ -1,6 +1,6 @@
 import {
   cleanText, companyKey, emailDomain, isPersonalMailDomain, isValidEmail,
-  parseAmount, parseCurrency, parseDate, parseDomain, textKey,
+  parseAmount, parseCurrency, parseDate, parseDomain, textKey, type Separator,
 } from "./normalize.ts";
 
 export type RawRow = Record<string, string>;
@@ -29,7 +29,10 @@ export type Registration = {
   submittedAt: Date | null;
 };
 
-export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: number): Registration {
+/** What is known about how the partner writes values, read from the whole file. */
+export type Formats = { decimalSeparator?: Separator | null };
+
+export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: number, formats: Formats = {}): Registration {
   const problems: string[] = [];
 
   const partnerName = cleanText(raw.partner);
@@ -60,7 +63,7 @@ export function toRegistration(raw: RawRow, sourceFile: string, rowNumber: numbe
   const dealName = cleanText(raw.deal_name);
   if (!dealName) problems.push("deal name is missing");
 
-  const amount = parseAmount(raw.amount);
+  const amount = parseAmount(raw.amount, formats.decimalSeparator);
   const currency = parseCurrency(raw.currency);
   const date = parseDate(raw.submitted_at);
   problems.push(...amount.problems, ...currency.problems, ...date.problems);

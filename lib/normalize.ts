@@ -87,6 +87,49 @@ export function isPersonalMailDomain(domain: string): boolean {
 /** numeric(14, 2) holds 12 digits before the decimal point. */
 const MAX_INTEGER_DIGITS = 12;
 
+export type Separator = "." | ",";
+const otherSeparator = (s: Separator): Separator => (s === "." ? "," : ".");
+
+/**
+ * What the separators in one amount tell us. Either which one is the decimal
+ * separator in this value and which convention that implies, or "either" when
+ * one separator before exactly three digits could mean both ("8.500").
+ */
+type SeparatorReading =
+  | { kind: "known"; decimal: Separator | null; convention: Separator | null }
+  | { kind: "either"; separator: Separator };
+
+function readSeparators(body: string): SeparatorReading {
+  const dots = body.split(".").length - 1;
+  const commas = body.split(",").length - 1;
+  if (dots > 0 && commas > 0) {
+    const decimal = body.lastIndexOf(".") > body.lastIndexOf(",") ? "." : ",";
+    return { kind: "known", decimal, convention: decimal };
+  }
+  if (dots + commas === 0) return { kind: "known", decimal: null, convention: null };
+  const separator: Separator = dots ? "." : ",";
+  // Repeated ("1,234,567"): only thousands. So the other one is for decimals.
+  if (dots + commas > 1) return { kind: "known", decimal: null, convention: otherSeparator(separator) };
+  const [before, after] = body.split(separator);
+  if (after.length === 3 && /^[1-9]\d{0,2}$/.test(before)) return { kind: "either", separator };
+  return { kind: "known", decimal: separator, convention: separator };
+}
+
+/**
+ * Which separator a partner uses for decimals, read from the amounts that can
+ * only mean one thing. Null when there is no such amount, or when they disagree.
+ */
+export function detectDecimalSeparator(values: string[]): Separator | null {
+  const seen = new Set<Separator>();
+  for (const value of values) {
+    const body = value.replace(/\s/g, "").replace(/^-/, "");
+    if (!/^\d[\d.,]*$/.test(body)) continue;
+    const reading = readSeparators(body);
+    if (reading.kind === "known" && reading.convention) seen.add(reading.convention);
+  }
+  return seen.size === 1 ? [...seen][0] : null;
+}
+
 /**
  * "12,000.00" -> "12000.00", "8.500,00" -> "8500.00", "8500.50" -> "8500.50".
  *
@@ -94,12 +137,13 @@ const MAX_INTEGER_DIGITS = 12;
  * to Postgres numeric. Rules:
  * - Both "." and "," present: the last one is the decimal separator.
  * - One kind, several times ("1,234,567"): thousands separators.
- * - One kind, once, followed by exactly 3 digits after 1-3 non-zero digits
- *   ("1,234"): could be either. Read as thousands, with a warning.
+ * - One kind, once, before exactly 3 digits after 1-3 non-zero digits ("8.500"):
+ *   could be either. Decided by `decimalSeparator`, the convention the partner
+ *   uses elsewhere in the file. Without it the value is left empty, not guessed.
  * - Thousands groups must really be groups of three ("1,2,3" is refused).
  * - More than 2 decimals is refused, unless the extra ones are zeros ("0.500").
  */
-export function parseAmount(raw: string | undefined): Parsed<string> {
+export function parseAmount(raw: string | undefined, decimalSeparator: Separator | null = null): Parsed<string> {
   const text = (raw ?? "").replace(/\s/g, "");
   if (text === "") return fail("amount is missing");
   const notANumber = fail(`amount "${raw}" is not a number`);
@@ -107,23 +151,14 @@ export function parseAmount(raw: string | undefined): Parsed<string> {
   const match = text.match(/^(-?)(\d[\d.,]*)$/);
   if (!match) return notANumber;
   const [, sign, body] = match;
-  const problems: string[] = [];
 
-  const dots = body.split(".").length - 1;
-  const commas = body.split(",").length - 1;
-  let decimalSeparator: "." | "," | null = null;
+  const reading = readSeparators(body);
+  let decimal: Separator | null;
+  if (reading.kind === "known") decimal = reading.decimal;
+  else if (decimalSeparator) decimal = decimalSeparator === reading.separator ? reading.separator : null;
+  else return fail(`amount "${raw}": can't tell if "${reading.separator}" separates thousands or decimals`);
 
-  if (dots > 0 && commas > 0) {
-    decimalSeparator = body.lastIndexOf(".") > body.lastIndexOf(",") ? "." : ",";
-  } else if (dots + commas === 1) {
-    const separator = dots ? "." : ",";
-    const [before, after] = body.split(separator);
-    const looksLikeThousands = after.length === 3 && /^[1-9]\d{0,2}$/.test(before);
-    if (looksLikeThousands) problems.push(`amount "${raw}" read as ${before}${after}`);
-    else decimalSeparator = separator;
-  }
-
-  const parts = decimalSeparator ? body.split(decimalSeparator) : [body];
+  const parts = decimal ? body.split(decimal) : [body];
   if (parts.length > 2) return notANumber;
   const [integerPart, decimalPart = ""] = parts;
 
@@ -140,8 +175,7 @@ export function parseAmount(raw: string | undefined): Parsed<string> {
   const decimals = decimalPart.slice(0, 2).padEnd(2, "0");
 
   if (/^0+$/.test(integer) && decimals === "00") return ok("0.00", "amount is 0");
-  if (sign) problems.push("amount is negative");
-  return ok(`${sign}${integer}.${decimals}`, ...problems);
+  return sign ? ok(`-${integer}.${decimals}`, "amount is negative") : ok(`${integer}.${decimals}`);
 }
 
 export function parseCurrency(raw: string | undefined): Parsed<string> {
