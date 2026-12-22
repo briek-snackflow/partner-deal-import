@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanText, companyKey, domainKey, emailDomain, isPersonalMailDomain, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
+  cleanText, companyKey, detectDateOrder, domainKey, emailDomain, isPersonalMailDomain, isValidEmail, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 describe("names", () => {
@@ -71,6 +71,20 @@ describe("domains", () => {
     assert.equal(emailDomain("maria.conti@tessaly.example"), "tessaly.example");
     assert.equal(emailDomain("not-an-email"), null);
     assert.equal(emailDomain(null), null);
+  });
+});
+
+describe("email", () => {
+  test("an address longer than email allows is refused", () => {
+    assert.equal(isValidEmail(`${"a".repeat(64)}@${"b".repeat(181)}.example`), true, "254 characters");
+    assert.equal(isValidEmail(`${"a".repeat(64)}@${"b".repeat(182)}.example`), false, "255 characters");
+  });
+
+  test("a huge broken value is checked quickly", () => {
+    // The old pattern backtracked over every "." : 50,000 of them took over a second.
+    const start = performance.now();
+    assert.equal(isValidEmail(`a@${".".repeat(50_000)}@`), false);
+    assert.ok(performance.now() - start < 50, `took ${Math.round(performance.now() - start)} ms`);
   });
 });
 
@@ -166,6 +180,21 @@ describe("dates", () => {
     assert.equal(iso("2026-11-04T09:15Z"), "2026-11-04T09:15:00.000Z");
     assert.equal(parseDate("2026-11-04T09:15:00").value, null);
     assert.equal(parseDate("2026-11-04T25:00:00Z").value, null);
+  });
+
+  test("the partner's unambiguous dates decide the order of the rest", () => {
+    assert.equal(detectDateOrder(["20/09/2026", "05/11/2026", "2026-11-01"]), "day/month");
+    assert.equal(detectDateOrder(["09/20/2026", "05/11/2026"]), "month/day");
+    assert.equal(detectDateOrder(["05/11/2026", "2026-11-01"]), null, "no evidence");
+    assert.equal(detectDateOrder(["20/09/2026", "09/20/2026"]), null, "evidence disagrees");
+  });
+
+  test("with a known order, slash dates are read without a warning", () => {
+    assert.deepEqual(parseDate("05/11/2026", "day/month").problems, []);
+    assert.equal(iso("05/11/2026"), "2026-11-05T00:00:00.000Z");
+    assert.equal(parseDate("05/11/2026", "month/day").value?.toISOString(), "2026-05-11T00:00:00.000Z");
+    assert.equal(parseDate("11/25/2026", "month/day").value?.toISOString(), "2026-11-25T00:00:00.000Z");
+    assert.deepEqual(parseDate("11/25/2026", "day/month").problems, ['date "11/25/2026" does not exist']);
   });
 
   test("unknown formats are not guessed", () => {

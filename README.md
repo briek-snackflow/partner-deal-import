@@ -224,6 +224,55 @@ One pull request per step, each built on the previous one.
 4. First submitter keeps the deal. Failing tests first, screenshots before and after.
 5. A link per partner, with small migrations so a schema change keeps the data.
 
+### Step 3: the full export
+
+Measured with `npm run measure` (times each step) and `curl` on a production
+build (`next build && next start`), on my laptop, with the full export in the
+database (50,018 rows, 43,090 deals).
+
+| | Before | After |
+|---|---|---|
+| Upload of the 6.6 MB file | refused (1 MB limit) | accepted; reading and saving take 2.1 s |
+| Start page | 177 MB of HTML, 29 s | 34 kB, 0.6–0.9 s |
+| Largest partner page (1,186 deals) | – | 4.8 MB, 1.2–1.9 s |
+| Import report | 3.1 MB | 162 kB, 0.25 s |
+| Rows with a warning | 3,412 | 1,561 |
+| Reading 50,000 rows of one partner | 3.5 s | 0.35 s |
+
+Import steps for the full file: reading and cleaning 0.5 s, saving in one
+transaction 1.6 s, loading all rows 0.4 s, grouping 0.3 s, about 180 MB memory.
+
+What changed:
+
+- Uploads up to 20 MB. The form checks the size first, so a file that's too large
+  gets a clear message instead of a generic error.
+- The start page lists the partners with their counts. Each name links to a page
+  with only that partner's deals.
+- The import report counts problems by kind, lists every rejected row and the first
+  200 rows with a warning.
+- Slash dates follow the order the partner uses, like amounts. The 2,106 needless
+  "read as day/month" warnings are gone; only dates of partners whose other dates
+  don't prove the order still get one.
+- Reading the file was quadratic in the rows of one partner (a list copied on
+  every row). Found by testing a file where every row is the same partner.
+
+Every page still loads all rows and groups them on each request. At 50,000 rows
+that is under a second. At a few hundred thousand rows I'd store the grouped
+result after each import instead of computing it per request.
+
+Before, the upload of the full export:
+
+![Upload before](docs/screenshots/round2-upload-before.png)
+
+After: the overview, a partner page and the import report.
+
+![Partner overview](docs/screenshots/round2-overview.png)
+![Partner page](docs/screenshots/round2-partner-page.png)
+![Import report](docs/screenshots/round2-import-report.png)
+
+The full export is in `data/deals-full-export.csv`:
+`npm run import -- data/deals-full-export.csv` or upload it on the page.
+
 ## Choices
 
 - **Store every row, merge when reading.** The table has one row per CSV line,
