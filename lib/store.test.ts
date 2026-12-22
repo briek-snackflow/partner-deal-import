@@ -8,7 +8,7 @@ import { readRegistrations } from "./csv.ts";
 import { pool } from "./db.ts";
 import { groupDeals } from "./deals.ts";
 import { migrate } from "./migrate.ts";
-import { loadRegistrations, saveRegistrations } from "./store.ts";
+import { loadRegistrations, partnerForToken, partnerLinks, saveRegistrations } from "./store.ts";
 
 const skip = process.env.SKIP_DB_TESTS === "1";
 if (!skip) {
@@ -29,6 +29,7 @@ describe("storing registrations", { skip: skip && "SKIP_DB_TESTS=1" }, () => {
 
   after(async () => {
     await pool.query("delete from registrations where source_file like $1", [`test-${process.pid}-%`]);
+    await pool.query("delete from partner_links where partner_key like $1", [`test-${process.pid}-%`]);
     await pool.end();
   });
 
@@ -57,6 +58,25 @@ describe("storing registrations", { skip: skip && "SKIP_DB_TESTS=1" }, () => {
         p.deals.map((d) => [d.customerName, d.submissions.map((s) => s.rowNumber), d.claim]),
       ]);
     assert.deepEqual(outcome(loaded), outcome(before));
+  });
+
+  test("each partner gets its own random link, and keeps it", async () => {
+    const keys = [`test-${process.pid}-lumen`, `test-${process.pid}-fjord`];
+    const first = await partnerLinks(keys);
+    assert.equal(first.size, 2);
+    const [lumen, fjord] = keys.map((k) => first.get(k)!);
+    assert.match(lumen, /^[A-Za-z0-9_-]{32}$/);
+    assert.notEqual(lumen, fjord);
+    assert.deepEqual(await partnerLinks(keys), first, "asking again gives the same links");
+  });
+
+  test("a link opens its own partner, anything else opens nothing", async () => {
+    const key = `test-${process.pid}-redwood`;
+    const token = (await partnerLinks([key])).get(key)!;
+    assert.equal(await partnerForToken(token), key);
+    assert.equal(await partnerForToken(token.slice(0, -1) + (token.endsWith("A") ? "B" : "A")), null);
+    assert.equal(await partnerForToken("redwood advisory"), null);
+    assert.equal(await partnerForToken("' or 1=1 --"), null);
   });
 
   test("importing the same file again replaces it instead of doubling it", async () => {
