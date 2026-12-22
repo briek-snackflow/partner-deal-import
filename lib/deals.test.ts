@@ -20,6 +20,17 @@ function importFiles(...files: [name: string, content: string][]): Registration[
   );
 }
 
+function claimText({ claim }: PartnerDeals["deals"][number]): string {
+  const names = (rivals: { partnerName: string }[]) => rivals.map((r) => r.partnerName).join(", ");
+  switch (claim.outcome) {
+    case "only": return "";
+    case "kept": return `kept, also: ${names(claim.others)}`;
+    case "lost": return `lost to ${names(claim.to)}`;
+    case "same day": return `same day as ${names(claim.with)}`;
+    case "no date": return `no date, also: ${names(claim.others)}`;
+  }
+}
+
 /** One line per deal, so a whole result can be compared at a glance. */
 function summary(partners: PartnerDeals[]): string[] {
   return partners.flatMap((p) =>
@@ -32,8 +43,7 @@ function summary(partners: PartnerDeals[]): string[] {
         `${c.amount ?? "-"} ${c.currency ?? "-"}`,
         c.submittedAt?.toISOString().slice(0, 10) ?? "no date",
         `${d.submissions.length}x`,
-        d.alsoRegisteredBy.length ? `also: ${d.alsoRegisteredBy.map((o) => o.partnerName).join(", ")}` : "",
-        d.firstRegisteredBy.length ? `first: ${d.firstRegisteredBy.join(", ")}` : "",
+        claimText(d),
       ].join(" | ");
     }),
   );
@@ -47,21 +57,23 @@ describe("the sample file", () => {
 
   test("gives exactly the result worked out by hand", () => {
     assert.deepEqual(summary(partners), [
-      "Castellan Group | O'Dwyer & Sons | Upgrade <Q1 2027> | 16000.00 EUR | 2026-11-14 | 1x |  | ",
-      "Castellan Group | Orrin, Vale & Co | Warehouse automation | 45000.00 GBP | 2026-11-07 | 1x |  | ",
-      "Castellan Group | Quillon Systems | ERP migration | - EUR | 2026-11-06 | 1x |  | ",
-      "Castellan Group | Société Bélanger | Intégration paie | 18000.00 EUR | 2026-11-09 | 1x |  | ",
-      "Fjord Digital | Brightmoor Health | Patient portal pilot | 9500.00 USD | 2026-11-10 | 2x |  | ",
-      "Fjord Digital | Halvern Logistics | Fleet tracking | 12000.00 EUR | 2026-11-05 | 1x | also: Lumen Consulting | first: Lumen Consulting",
-      "Fjord Digital | Kestrel Bio | Lab inventory system | 30000.00 USD | 2026-11-11 | 1x | also: Lumen Consulting | first: Fjord Digital, Lumen Consulting",
-      "Fjord Digital | Marlowe Freight | Route optimisation | 22000.00 USD | 2026-05-04 | 1x |  | ",
-      "Lumen Consulting | Halvern Logistics | Fleet tracking rollout | 12000.00 EUR | 2026-11-03 | 2x | also: Fjord Digital | first: Lumen Consulting",
-      "Lumen Consulting | Kestrel Bio | Lab inventory system | 30000.00 USD | 2026-11-11 | 1x | also: Fjord Digital | first: Fjord Digital, Lumen Consulting",
-      "Lumen Consulting | Pinecrest Analytics | BI dashboard licence | 7200.00 - | 2026-11-08 | 1x | also: Redwood Advisory | first: Lumen Consulting",
-      "Redwood Advisory | Dunmore Textiles | Loom sensor retrofit | 0.00 EUR | no date | 1x |  | ",
-      "Redwood Advisory | Pinecrest Analytics | BI dashboard license | 7200.00 USD | 2026-11-09 | 1x | also: Lumen Consulting | first: Lumen Consulting",
-      "Redwood Advisory | Tessaly Foods | Supplier onboarding | 8500.00 EUR | 2026-11-07 | 1x |  | ",
-      "Redwood Advisory | Tessaly Foods | Supplier onboarding phase 2 | 15000.00 EUR | 2026-11-12 | 1x |  | ",
+      "Castellan Group | O'Dwyer & Sons | Upgrade <Q1 2027> | 16000.00 EUR | 2026-11-14 | 1x | ",
+      "Castellan Group | Orrin, Vale & Co | Warehouse automation | 45000.00 GBP | 2026-11-07 | 1x | ",
+      "Castellan Group | Quillon Systems | ERP migration | - EUR | 2026-11-06 | 1x | ",
+      "Castellan Group | Société Bélanger | Intégration paie | 18000.00 EUR | 2026-11-09 | 1x | ",
+      "Fjord Digital | Brightmoor Health | Patient portal pilot | 9500.00 USD | 2026-11-10 | 2x | ",
+      // "Fleet tracking" and "Fleet tracking rollout" are different deal names, so no conflict.
+      "Fjord Digital | Halvern Logistics | Fleet tracking | 12000.00 EUR | 2026-11-05 | 1x | ",
+      "Fjord Digital | Kestrel Bio | Lab inventory system | 30000.00 USD | 2026-11-11 | 1x | same day as Lumen Consulting",
+      "Fjord Digital | Marlowe Freight | Route optimisation | 22000.00 USD | 2026-05-04 | 1x | ",
+      "Lumen Consulting | Halvern Logistics | Fleet tracking rollout | 12000.00 EUR | 2026-11-03 | 2x | ",
+      "Lumen Consulting | Kestrel Bio | Lab inventory system | 30000.00 USD | 2026-11-11 | 1x | same day as Fjord Digital",
+      // "licence" and "license" are not merged: names that only look alike stay apart.
+      "Lumen Consulting | Pinecrest Analytics | BI dashboard licence | 7200.00 - | 2026-11-08 | 1x | ",
+      "Redwood Advisory | Dunmore Textiles | Loom sensor retrofit | 0.00 EUR | no date | 1x | ",
+      "Redwood Advisory | Pinecrest Analytics | BI dashboard license | 7200.00 USD | 2026-11-09 | 1x | ",
+      "Redwood Advisory | Tessaly Foods | Supplier onboarding | 8500.00 EUR | 2026-11-07 | 1x | ",
+      "Redwood Advisory | Tessaly Foods | Supplier onboarding phase 2 | 15000.00 EUR | 2026-11-12 | 1x | ",
     ]);
   });
 
@@ -179,7 +191,7 @@ describe("customers", () => {
     );
     const deals = groupDeals(rows).flatMap((p) => p.deals);
     assert.deepEqual(deals.map((d) => d.customerName).sort(), ["Bakery One", "Garage Two"]);
-    assert.ok(deals.every((d) => d.alsoRegisteredBy.length === 0), "no conflict between them");
+    assert.ok(deals.every((d) => d.claim.outcome === "only"), "no conflict between them");
     assert.match(rows[0].problems.join(), /gmail.com is a personal mail provider/);
   });
 
@@ -188,7 +200,7 @@ describe("customers", () => {
       csv("Partner A,Bakery One,N/A,,Ovens,1000,EUR,2026-11-01", "Partner B,Garage Two,N/A,,Lifts,2000,EUR,2026-11-02"),
       "na.csv",
     );
-    assert.equal(groupDeals(rows).flatMap((p) => p.deals).filter((d) => d.alsoRegisteredBy.length).length, 0);
+    assert.ok(groupDeals(rows).flatMap((p) => p.deals).every((d) => d.claim.outcome === "only"));
   });
 
   test("a row without a domain is linked to its company's domain", () => {
@@ -228,32 +240,79 @@ describe("customers", () => {
   });
 });
 
-describe("conflicts", () => {
-  test("the partner that registered the customer first is named on both sides", () => {
-    const rows = readRegistrations(
-      csv(
-        "Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-03",
-        "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-01",
-        "Lumen,Acme,acme.example,,Deal,2,EUR,2026-11-09",
+describe("first submitter keeps the deal", () => {
+  /** "Partner: deal" -> claim text. */
+  const claims = (...rows: string[]) =>
+    Object.fromEntries(
+      groupDeals(readRegistrations(csv(...rows), "claims.csv")).flatMap((p) =>
+        p.deals.map((d) => [`${p.partnerName}: ${d.current.dealName}`, claimText(d) || "only"]),
       ),
-      "conflict.csv",
     );
-    for (const p of groupDeals(rows)) assert.deepEqual(p.deals[0].firstRegisteredBy, ["Fjord"], p.partnerName);
+
+  test("the earliest first submission keeps it, the other partner lost it", () => {
+    assert.deepEqual(
+      claims("Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-03", "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-01"),
+      { "Fjord: Deal": "kept, also: Lumen", "Lumen: Deal": "lost to Fjord" },
+    );
   });
 
-  test("a partner's first date is its earliest submission, not its latest", () => {
-    const rows = readRegistrations(
-      csv("Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-01", "Lumen,Acme,acme.example,,Deal,2,EUR,2026-11-20", "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-10"),
-      "first.csv",
+  test("a later resubmission doesn't move a partner's first date", () => {
+    assert.deepEqual(
+      claims(
+        "Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-01",
+        "Lumen,Acme,acme.example,,Deal,2,EUR,2026-11-20",
+        "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-10",
+      ),
+      { "Fjord: Deal": "lost to Lumen", "Lumen: Deal": "kept, also: Fjord" },
     );
-    const fjord = groupDeals(rows).find((p) => p.partnerName === "Fjord")!;
-    assert.deepEqual(fjord.deals[0].alsoRegisteredBy.map((o) => o.firstSubmittedAt?.toISOString().slice(0, 10)), ["2026-11-01"]);
-    assert.deepEqual(fjord.deals[0].firstRegisteredBy, ["Lumen"]);
   });
 
-  test("no dates means no claim about who was first", () => {
-    const rows = readRegistrations(csv("Lumen,Acme,acme.example,,Deal,1,EUR,", "Fjord,Acme,acme.example,,Deal,1,EUR,"), "nodate.csv");
-    assert.deepEqual(groupDeals(rows)[0].deals[0].firstRegisteredBy, []);
+  test("same customer, different deal: no conflict", () => {
+    assert.deepEqual(
+      claims("Lumen,Acme,acme.example,,Onboarding,1,EUR,2026-11-01", "Fjord,Acme,acme.example,,Onboarding phase 2,1,EUR,2026-11-02"),
+      { "Fjord: Onboarding phase 2": "only", "Lumen: Onboarding": "only" },
+    );
+  });
+
+  test("the same deal name after cleaning is the same deal", () => {
+    assert.deepEqual(
+      claims("Lumen,Acme,acme.example,,Fleet  Tracking,1,EUR,2026-11-01", "Fjord,ACME,www.acme.example,,fleet tracking,1,EUR,2026-11-02"),
+      { "Fjord: fleet tracking": "lost to Lumen", "Lumen: Fleet Tracking": "kept, also: Fjord" },
+    );
+  });
+
+  test("on the same day nobody wins, whatever the time", () => {
+    assert.deepEqual(
+      claims("Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-04T08:00:00Z", "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-04T17:30:00Z"),
+      { "Fjord: Deal": "same day as Lumen", "Lumen: Deal": "same day as Fjord" },
+    );
+  });
+
+  test("a partner later than a same-day tie lost to both", () => {
+    assert.deepEqual(
+      claims(
+        "Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-01",
+        "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-01",
+        "Redwood,Acme,acme.example,,Deal,1,EUR,2026-11-05",
+      ),
+      { "Fjord: Deal": "same day as Lumen", "Lumen: Deal": "same day as Fjord", "Redwood: Deal": "lost to Fjord, Lumen" },
+    );
+  });
+
+  test("without a date nobody can be said to be first", () => {
+    assert.deepEqual(
+      claims("Lumen,Acme,acme.example,,Deal,1,EUR,", "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-01"),
+      { "Fjord: Deal": "no date, also: Lumen", "Lumen: Deal": "no date, also: Fjord" },
+    );
+  });
+
+  test("the outcome doesn't depend on the order of the rows", () => {
+    const rows = [
+      "Lumen,Acme,acme.example,,Deal,1,EUR,2026-11-03",
+      "Fjord,Acme,acme.example,,Deal,1,EUR,2026-11-01",
+      "Redwood,Acme,acme.example,,Deal,1,EUR,2026-11-01",
+    ];
+    assert.deepEqual(claims(...rows), claims(...[...rows].reverse()));
   });
 });
 
