@@ -116,19 +116,17 @@ The latest submission wins: by date, and on the same date the file imported
 last, then the line in the file. Older submissions are kept as history.
 A test checks that shuffling the rows doesn't change the result.
 
-**Same customer at two partners (conflict).** Matched on customer key, not deal
-name, because partners name the same deal differently. The deal stays on both
-partners' lists with a note "also registered by X on date" and who registered the
-customer first (or "same day"). The app does not decide who gets the deal, that is
-a business decision.
+**The same deal at two partners (conflict).** Since round 2: same customer and
+same deal name after cleaning, and the first partner to submit keeps it. Same day
+or a missing date: a person decides. See "Step 4" below. (In round 1 this was per
+customer, with only a note, because the rule wasn't known yet.)
 
 **Dates.** Stored once as a real timestamp. Formatting is a display concern.
-`05/11/2026` is read as day/month, because then every date in the file falls in
-November. When both day and month are 12 or lower the row gets a warning
-"read as day/month", so a person can check it (this also catches `04/05/2026`).
-A date like `11/25/2026` can only be month/day; it is flagged as such but not
-converted, because a file with US dates would also contain `11/05/2026`, which
-can't be told apart. A time without a time zone is refused for the same reason.
+Slash dates follow the order the partner uses in the same file: a date like
+`20/09/2026` proves day/month, `09/20/2026` proves month/day. Without such a date,
+`05/11/2026` is read as day/month (then every date in the sample falls in
+November) with a warning "read as day/month", so a person can check it. A date
+like `11/25/2026` without that proof is flagged as month/day but not converted. A time without a time zone is refused for the same reason.
 An impossible date becomes empty with a warning. A row without a date never wins
 from a row with a date.
 
@@ -202,7 +200,7 @@ Measured with a small script before writing code:
 - No subdomains, `€` amounts or `15k`: those points from the feedback don't come
   up, so I leave them alone.
 
-### Questions I asked, and what I assume until I hear back
+### Questions I asked, and the answers
 
 1. **What is "the same deal" between partners?** Assumption: same customer (domain)
    and same deal name. "phase 2" is a different deal.
@@ -211,6 +209,9 @@ Measured with a small script before writing code:
 3. **How private is the partner link?** Assumption: an unguessable secret link per
    partner, no login. The partner sees only their own deals, with "kept" or "lost
    to another partner", without the other partner's name.
+
+Janis answered on 22 December and confirmed all three. On 1 he added that deal
+names that only look alike ("licence" and "license") are not merged.
 
 ### Plan
 
@@ -273,6 +274,38 @@ After: the overview, a partner page and the import report.
 The full export is in `data/deals-full-export.csv`:
 `npm run import -- data/deals-full-export.csv` or upload it on the page.
 
+### Step 4: the first submitter keeps the deal
+
+Rules, as Janis confirmed them:
+
+- The same deal is the same customer (domain) and the same deal name after
+  cleaning. "phase 2" is another deal. "licence" and "license" are two deals.
+- Each partner's first submission of the deal counts, not its latest. Resubmitting
+  doesn't make you lose your place.
+- Only the day counts. Most dates have no time, so 08:00 doesn't beat 17:30.
+- Earliest day: kept. A later day: lost. Same earliest day: nobody wins, "needs a
+  decision". A partner without a date for the deal can't be compared, so that's
+  "needs a decision" too.
+
+In the sample file this changes the result: round 1 flagged Halvern and Pinecrest
+as conflicts per customer. With the confirmed rule they are different deals. Only
+Kestrel Bio is still a conflict, on the same day.
+
+On the full export: 8,953 contested deals, 2,484 of them tied on the first day.
+Per partner deal that's 6,469 kept, 9,568 lost and 5,180 that need a decision;
+21,858 deals have no competitor. Grouping time didn't change measurably
+(515–763 ms with the rule, 614–667 ms without it, two runs each).
+
+Before: per customer, "also registered by" and "first".
+
+![Before: partner page](docs/screenshots/round2-partner-page.png)
+
+After: per deal, kept, lost or needs a decision.
+
+![After: sample partner](docs/screenshots/round2-claims-fjord.png)
+![After: a partner from the full export](docs/screenshots/round2-claims-partner.png)
+![After: overview](docs/screenshots/round2-claims-overview.png)
+
 ## Choices
 
 - **Store every row, merge when reading.** The table has one row per CSV line,
@@ -294,18 +327,16 @@ The full export is in `data/deals-full-export.csv`:
   of "importing". Editing deals is not: the list shows what partners submitted,
   and changing that by hand would make it unclear which version is true.
   Several files can be imported; the latest submission still wins, across files.
-- **Conflicts are shown, not solved.** Which partner gets a deal is a business
-  rule I don't know. The page shows who registered the customer first, so a
-  person can decide.
+- **The first submitter keeps the deal** (round 2, rule confirmed by Janis). A
+  conflict is the same customer and the same deal name after cleaning. Each
+  partner's first submission counts, by day, because most dates have no time. On
+  the same day, or when a date is missing, nobody wins: a person decides.
 - **Dates on screen as "5 Nov 2026".** That can't be misread, unlike 05/11.
 - **Hardly any styling.** It's a list, the point is that the data is right.
 
 ## With more time
 
-- Ask the vendor how they decide conflicts (first registration wins? a time
-  window?) and build that rule.
-- Fuzzy matching on deal names within one partner, for "licence" vs "license",
-  with a person confirming the match instead of merging automatically.
+- A way to record the decision for a same-day deal, so it stops showing up.
 - Let someone resolve warnings in the app (confirm a date, fill in a currency).
 - A history of imports, and a way to remove a file that was imported by mistake.
 - A login before anything goes online. Right now anyone who can open the page can

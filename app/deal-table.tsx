@@ -1,4 +1,4 @@
-import type { Deal } from "@/lib/deals";
+import type { Claim, Deal, Rival } from "@/lib/deals";
 import { formatAmount, formatDate } from "@/lib/format";
 
 /** The deals of one partner, as the vendor sees them: with the other partners' names. */
@@ -37,17 +37,7 @@ function DealRow({ deal }: { deal: Deal }) {
       <td className="num">{formatAmount(current.amount, current.currency)}</td>
       <td>{formatDate(current.submittedAt)}</td>
       <td>
-        {deal.alsoRegisteredBy.map((other) => (
-          <div key={other.partnerName} className="conflict">
-            Also registered by {other.partnerName} ({formatDate(other.firstSubmittedAt)})
-          </div>
-        ))}
-        {deal.firstRegisteredBy.length > 0 && (
-          <div className="conflict">
-            {deal.firstRegisteredBy.length > 1 ? "Same day: " : "First: "}
-            {deal.firstRegisteredBy.join(", ")}
-          </div>
-        )}
+        <ClaimNote claim={deal.claim} />
         {current.problems.map((problem) => (
           <div key={problem} className="warning">{problem}</div>
         ))}
@@ -67,4 +57,23 @@ function DealRow({ deal }: { deal: Deal }) {
       </td>
     </tr>
   );
+}
+
+const rivals = (list: Rival[]) =>
+  list.map((r) => `${r.partnerName} (${formatDate(r.firstSubmittedAt)})`).join(", ");
+
+/** Who keeps the deal, when other partners submitted it too. */
+function ClaimNote({ claim }: { claim: Claim }) {
+  switch (claim.outcome) {
+    case "only":
+      return null;
+    case "kept":
+      return <div className="ok">Kept: first to submit. Also submitted by {rivals(claim.others)}</div>;
+    case "lost":
+      return <div className="conflict">Lost to {rivals(claim.to)}</div>;
+    case "same day":
+      return <div className="conflict">Same day as {rivals(claim.with)}, needs a decision</div>;
+    case "no date":
+      return <div className="conflict">A date is missing, needs a decision. Also submitted by {rivals(claim.others)}</div>;
+  }
 }

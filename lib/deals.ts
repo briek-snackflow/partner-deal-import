@@ -16,14 +16,24 @@ export type Deal = {
   current: ImportedRegistration;
   /** All submissions of this deal, newest first. */
   submissions: ImportedRegistration[];
-  /** Other partners that registered the same customer, with their first date. */
-  alsoRegisteredBy: { partnerName: string; firstSubmittedAt: Date | null }[];
-  /**
-   * Partner(s) with the earliest registration of this customer. More than one
-   * on a tie; empty when there is no conflict or no dates to compare.
-   */
-  firstRegisteredBy: string[];
+  /** Whether this partner keeps the deal, when other partners submitted it too. */
+  claim: Claim;
 };
+
+/** Another partner that submitted the same deal, with the day of its first submission. */
+export type Rival = { partnerName: string; firstSubmittedAt: Date | null };
+
+/**
+ * The first partner to submit a deal keeps it. The same deal is the same customer
+ * and the same deal name after cleaning. Dates have no time, so on the same day
+ * nobody wins: that needs a decision, and so does a deal where a date is missing.
+ */
+export type Claim =
+  | { outcome: "only" }
+  | { outcome: "kept"; others: Rival[] }
+  | { outcome: "lost"; to: Rival[] }
+  | { outcome: "same day"; with: Rival[] }
+  | { outcome: "no date"; others: Rival[] };
 
 export type PartnerDeals = { partnerKey: string; partnerName: string; deals: Deal[] };
 
@@ -103,16 +113,41 @@ export function linkNamesToDomains(rows: ImportedRegistration[]): ImportedRegist
   });
 }
 
-/** For each customer: every partner that registered it, with their earliest known date. */
-function firstRegistrations(rows: ImportedRegistration[]): Map<string, Map<string, Date | null>> {
-  const perCustomer = new Map<string, Map<string, Date | null>>();
+const DAY = 24 * 60 * 60 * 1000;
+/** Only the day counts: most dates have no time, so 08:00 doesn't beat 17:30. */
+const dayOf = (date: Date) => Math.floor(date.getTime() / DAY);
+
+/**
+ * For each deal (customer + deal name, across partners): every partner that
+ * submitted it, with the day of its first dated submission, or null without one.
+ */
+function firstSubmissions(rows: ImportedRegistration[]): Map<string, Map<string, Date | null>> {
+  const perDeal = new Map<string, Map<string, Date | null>>();
   for (const r of [...rows].sort(bySubmission)) {
-    const partners = perCustomer.get(r.customerKey) ?? new Map<string, Date | null>();
+    const key = `${r.customerKey}|${r.dealKey}`;
+    const partners = perDeal.get(key) ?? new Map<string, Date | null>();
     // Sorted oldest first, undated rows before dated ones: keep the first date we see.
     if (!partners.get(r.partnerKey)) partners.set(r.partnerKey, r.submittedAt);
-    perCustomer.set(r.customerKey, partners);
+    perDeal.set(key, partners);
   }
-  return perCustomer;
+  return perDeal;
+}
+
+function claimFor(partnerKey: string, partners: Map<string, Date | null>, nameOf: (key: string) => string): Claim {
+  const own = partners.get(partnerKey) ?? null;
+  const others: Rival[] = [...partners]
+    .filter(([key]) => key !== partnerKey)
+    .map(([key, firstSubmittedAt]) => ({ partnerName: nameOf(key), firstSubmittedAt }))
+    .sort((a, b) => a.partnerName.localeCompare(b.partnerName));
+
+  if (others.length === 0) return { outcome: "only" };
+  if (!own || others.some((o) => !o.firstSubmittedAt)) return { outcome: "no date", others };
+
+  const earliest = Math.min(dayOf(own), ...others.map((o) => dayOf(o.firstSubmittedAt!)));
+  const first = others.filter((o) => dayOf(o.firstSubmittedAt!) === earliest);
+  if (dayOf(own) > earliest) return { outcome: "lost", to: first };
+  if (first.length > 0) return { outcome: "same day", with: first };
+  return { outcome: "kept", others };
 }
 
 export function groupDeals(registrations: Registration[]): PartnerDeals[] {
@@ -127,7 +162,7 @@ export function groupDeals(registrations: Registration[]): PartnerDeals[] {
       displayName(rs.map((r) => r.company ?? key.replace(/^name:/, ""))),
     ]),
   );
-  const registeredBy = firstRegistrations(rows);
+  const submittedBy = firstSubmissions(rows);
   const nameOf = (partnerKey: string) => partnerNames.get(partnerKey) ?? partnerKey;
 
   return [...groupBy(rows, (r) => r.partnerKey)]
@@ -137,19 +172,13 @@ export function groupDeals(registrations: Registration[]): PartnerDeals[] {
       const deals = [...sameDeal.values()].map((submissions): Deal => {
         const sorted = [...submissions].sort(bySubmission).reverse();
         const current = sorted[0];
-        const partners = [...(registeredBy.get(current.customerKey) ?? [])];
-        const others = partners.filter(([key]) => key !== partnerKey);
-
-        const dated = partners.filter((entry): entry is [string, Date] => entry[1] !== null);
-        const earliest = Math.min(...dated.map(([, date]) => date.getTime()));
-        const first = others.length ? dated.filter(([, date]) => date.getTime() === earliest) : [];
+        const partners = submittedBy.get(`${current.customerKey}|${current.dealKey}`) ?? new Map();
 
         return {
           customerName: customerNames.get(current.customerKey) ?? current.customerKey,
           current,
           submissions: sorted,
-          alsoRegisteredBy: others.map(([key, firstSubmittedAt]) => ({ partnerName: nameOf(key), firstSubmittedAt })),
-          firstRegisteredBy: first.map(([key]) => nameOf(key)).sort(),
+          claim: claimFor(partnerKey, partners, nameOf),
         };
       });
 
