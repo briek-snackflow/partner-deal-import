@@ -311,6 +311,61 @@ After: per deal, kept, lost or needs a decision.
 ![After: a partner from the full export](docs/screenshots/round2-claims-partner.png)
 ![After: overview](docs/screenshots/round2-claims-overview.png)
 
+### Step 5: a link per partner
+
+Each partner has a secret link, `/p/<token>`, to a page with only its own deals
+and a status per deal: kept, lost to another partner, or needs a decision.
+
+- **The token** is 24 random bytes from `crypto.randomBytes`, 32 characters in the
+  URL. It isn't based on the name, so it can't be guessed. A partner gets one the
+  first time the overview shows it, and keeps it after new imports. The overview
+  has a link to each partner's page, to copy and send.
+- **What the partner sees** comes only from its own rows. The customer name is its
+  own spelling, and the domain is its own, even when the overview links a row to a
+  domain from someone else's row. Other partners are never named. "Kept" also
+  covers deals nobody else submitted, so the page doesn't reveal whether there was
+  competition. A test checks that no other partner's name or spelling ends up on
+  the page. With curl I checked the HTML and the data Next sends along.
+- **An unknown token** and a malformed one both give a 404. A malformed one never
+  reaches the database.
+- **The page isn't indexed** (`noindex`) and sends no referrer, so the link
+  doesn't end up in a search engine or in another site's logs.
+- The page of the largest partner (1,186 deals) loads in 0.74–0.87 s (778 kB).
+
+The new table came with **migrations** (feedback point 5). The schema is now
+`db/migrations/001_registrations.sql`, the links are `002_partner_links.sql`.
+`npm run migrate` runs what hasn't run yet; `import`, `dev` and `start` do that
+first. On my round-1 database the 50,018 rows were still there afterwards, also
+after recreating the container. On an empty Postgres, migrate and import work
+from scratch.
+
+The **database tests no longer skip** when Postgres is down (feedback point 3):
+they fail with a message, unless `SKIP_DB_TESTS=1` is set. I touched the
+database code in this step, so this was the moment to stop a broken database
+layer from passing as green.
+
+The overview, with a link per partner:
+
+![Overview with partner links](docs/screenshots/round2-link-overview.png)
+
+What a partner sees:
+
+![Partner page, sample](docs/screenshots/round2-link-sample.png)
+![Partner page, full export](docs/screenshots/round2-link-partner.png)
+
+### Round-1 feedback points I didn't change
+
+Janis wrote that none of them needed fixing in round 2 unless I ran into them.
+
+- **Subdomains, and formats like `3 Nov 2026`, `€8.500` and `15k`.** Not in the
+  full export (only `www.`, and amounts as `12000` or `12,000.00`), so I left
+  them alone.
+- **Linter, formatter, CI.** Not needed for this round. `npm test` and
+  `npm run typecheck` are the checks.
+- **The student email in old commits.** New commits use the GitHub no-reply
+  address. Rewriting the existing history would mean a force push to `main`,
+  which I'd rather decide together.
+
 ## Choices
 
 - **Store every row, merge when reading.** The table has one row per CSV line,
@@ -348,10 +403,10 @@ After: per deal, kept, lost or needs a decision.
   upload a file, which is fine on your own machine but not on a server. Uploads
   should then also be stored under a server-made id instead of the file name, so
   one person's `deals.csv` can't replace another's.
-- Deduplicate in SQL instead of in memory once there are many thousands of rows,
-  with indexes on the keys.
-- A check that a known date format is used per partner: a partner that always
-  sends day/month doesn't need the warning every time.
+- Store the grouped result after each import instead of grouping per request,
+  once there are a few hundred thousand rows (50,000 takes under a second now).
+- A button to replace a partner's link, for when one is sent to the wrong person.
+- A login for the overview: it shows every partner's link.
 
 ## Time spent
 
