@@ -24,7 +24,17 @@ export async function importUpload(
     // person uploading and can reveal how the app is built. The save runs in one
     // transaction, so a failure leaves the earlier rows as they were.
     if (error instanceof ImportError) return { ok: false, message: `${fileName} was not imported. ${error.message}` };
-    console.error(`Import of ${fileName} failed`, error);
+    console.error(`Import of ${fileName} failed`, loggable(error));
     return { ok: false, message: `${fileName} was not imported because of an unexpected error. Nothing was changed.` };
   }
+}
+
+/**
+ * The parts of an error that say what went wrong, without the data. A Postgres
+ * error's `detail` can hold a whole row, contact emails included, so it stays out.
+ */
+export function loggable(error: unknown) {
+  if (!(error instanceof Error)) return { error: String(error) };
+  const { code, constraint, table } = error as Error & { code?: string; constraint?: string; table?: string };
+  return { name: error.name, message: error.message, code, constraint, table, stack: error.stack };
 }

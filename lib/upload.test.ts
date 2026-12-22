@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importUpload } from "./upload.ts";
+import { importUpload, loggable } from "./upload.ts";
 
 const CSV = "partner,company,domain,contact_email,deal_name,amount,currency,submitted_at\n" +
   "Lumen,Acme,acme.example,a@acme.example,Deal,100,EUR,2026-11-01\n";
@@ -32,5 +32,17 @@ test("an unexpected error shows a fixed message, not the details", async (t) => 
     message: "deals.csv was not imported because of an unexpected error. Nothing was changed.",
   });
   assert.equal(log.mock.callCount(), 1, "the details go to the log");
-  assert.match(String(log.mock.calls[0].arguments[1]), /relation "registrations" does not exist/);
+  assert.match(String((log.mock.calls[0].arguments[1] as { message: string }).message), /relation "registrations" does not exist/);
+});
+
+test("the log doesn't contain the row data a database error carries", () => {
+  const dbError = Object.assign(new Error('new row for relation "registrations" violates check constraint'), {
+    code: "23514",
+    constraint: "registrations_check",
+    detail: "Failing row contains (1, deals.csv, 2, ines.duarte@halvern.example, ...)",
+  });
+  const logged = loggable(dbError);
+  assert.equal(logged.code, "23514");
+  assert.equal(logged.constraint, "registrations_check");
+  assert.doesNotMatch(JSON.stringify(logged), /ines.duarte/);
 });
