@@ -9,22 +9,26 @@ You need Node.js 20 or newer and Docker.
 
 ```sh
 npm install
-docker compose up -d     # Postgres on localhost:5433, creates the table
-npm run import           # reads data/deals.csv into the database
-npm run dev              # http://localhost:3000
+docker compose up -d     # Postgres on localhost:5433
+npm run import           # creates or updates the tables, reads data/deals.csv
+npm run dev              # http://localhost:3000 (also updates the tables first)
 npm test                 # rules, the full expected result, and the database
 npm run typecheck        # TypeScript, after Next generates its type files
 ```
 
 The database tests use their own file names and clean up after themselves. They
-are skipped when Postgres isn't running. The table is created when the container
-starts for the first time; after a change to `db/schema.sql`, recreate it with
-`docker compose down -v && docker compose up -d`.
+are skipped when Postgres isn't running.
+
+The tables come from the files in `db/migrations`. `npm run migrate` runs the
+ones that haven't run yet (`import`, `dev` and `start` do that first), so a
+schema change is a new file and the imported data stays. A database from round 1
+keeps its rows: the first migration is the round-1 table, created only if it
+isn't there yet.
 
 Importing works in two ways, with the same code behind both: the upload form on
 the page, or `npm run import -- path/to/file.csv`. Importing a file with the same
 name again replaces its rows instead of adding them twice. A file without the
-expected columns, or without any rows, is refused as a whole before anything is stored. Uploads are limited to 1 MB (the Next.js default).
+expected columns, or without any rows, is refused as a whole before anything is stored. Uploads are limited to 20 MB.
 The database password is in `docker-compose.yml` on purpose. It's a local demo
 database that only listens on localhost, and you can run it without any setup.
 

@@ -1,11 +1,12 @@
 // Runs against the Postgres from docker-compose.yml. Skipped (not failed) when
 // it isn't running, so `npm test` still works without Docker.
-import { after, describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readRegistrations } from "./csv.ts";
 import { pool } from "./db.ts";
 import { groupDeals } from "./deals.ts";
+import { migrate } from "./migrate.ts";
 import { loadRegistrations, saveRegistrations } from "./store.ts";
 
 const available = await pool.query("select 1").then(() => true, () => false);
@@ -18,9 +19,15 @@ async function rowsOf(sourceFile: string) {
 }
 
 describe("storing registrations", { skip: !available && "Postgres is not running (docker compose up -d)" }, () => {
+  before(() => migrate(pool));
+
   after(async () => {
     await pool.query("delete from registrations where source_file like $1", [`test-${process.pid}-%`]);
     await pool.end();
+  });
+
+  test("migrations that already ran don't run again", async () => {
+    assert.deepEqual(await migrate(pool), []);
   });
 
   test("what comes out of the database is exactly what went in", async () => {

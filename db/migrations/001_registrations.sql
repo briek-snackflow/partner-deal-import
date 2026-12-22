@@ -1,6 +1,9 @@
+-- Round 1 schema. Databases from round 1 already have this table (created by
+-- the container on first start), hence "if not exists".
+--
 -- One row per CSV line. Nothing is merged here: deduplication happens when
 -- reading, so the original submissions always stay visible.
-create table registrations (
+create table if not exists registrations (
   id            serial primary key,           -- also the import order
   source_file   text        not null,
   row_number    int         not null,         -- line in the file, header = line 1

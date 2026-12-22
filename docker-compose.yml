@@ -7,5 +7,3 @@ services:
       POSTGRES_DB: deals
     ports:
       - "127.0.0.1:5433:5432"  # only reachable from this machine
-    volumes:
-      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
