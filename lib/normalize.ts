@@ -59,8 +59,13 @@ export function domainKey(raw: string | undefined): string | null {
   return parseDomain(raw).value;
 }
 
+/** Longest address email allows (RFC 5321). Also keeps the pattern below cheap. */
+const MAX_EMAIL_LENGTH = 254;
+
 export function isValidEmail(value: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  // Domain parts can't contain a dot themselves, so there is only one way to
+  // match and no backtracking over every "." of a long value.
+  return value.length <= MAX_EMAIL_LENGTH && /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(value);
 }
 
 /** Domain part of a valid email address, as a domain key. */
