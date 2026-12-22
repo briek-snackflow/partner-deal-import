@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  cleanText, companyKey, detectDateOrder, domainKey, emailDomain, isPersonalMailDomain, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
+  cleanText, companyKey, detectDateOrder, domainKey, emailDomain, isPersonalMailDomain, isValidEmail, parseAmount, parseDomain, parseCurrency, parseDate, textKey,
 } from "./normalize.ts";
 
 describe("names", () => {
@@ -71,6 +71,20 @@ describe("domains", () => {
     assert.equal(emailDomain("maria.conti@tessaly.example"), "tessaly.example");
     assert.equal(emailDomain("not-an-email"), null);
     assert.equal(emailDomain(null), null);
+  });
+});
+
+describe("email", () => {
+  test("an address longer than email allows is refused", () => {
+    assert.equal(isValidEmail(`${"a".repeat(64)}@${"b".repeat(181)}.example`), true, "254 characters");
+    assert.equal(isValidEmail(`${"a".repeat(64)}@${"b".repeat(182)}.example`), false, "255 characters");
+  });
+
+  test("a huge broken value is checked quickly", () => {
+    // The old pattern backtracked over every "." : 50,000 of them took over a second.
+    const start = performance.now();
+    assert.equal(isValidEmail(`a@${".".repeat(50_000)}@`), false);
+    assert.ok(performance.now() - start < 50, `took ${Math.round(performance.now() - start)} ms`);
   });
 });
 
