@@ -46,3 +46,11 @@ test("the log doesn't contain the row data a database error carries", () => {
   assert.equal(logged.constraint, "registrations_check");
   assert.doesNotMatch(JSON.stringify(logged), /ines.duarte/);
 });
+
+test("an uploaded file that isn't UTF-8 is explained, not stored", async () => {
+  let saved = false;
+  const latin1 = Buffer.from(CSV.replace("Acme", "Soci\xe9t\xe9"), "latin1");
+  const result = await importUpload("latin1.csv", latin1, async () => { saved = true; });
+  assert.equal(saved, false);
+  assert.match(result!.message, /^latin1\.csv was not imported\. The file is not UTF-8 text/);
+});

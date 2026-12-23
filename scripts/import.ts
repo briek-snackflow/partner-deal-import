@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { readRegistrations } from "../lib/csv.ts";
+import { decodeCsv, readRegistrations } from "../lib/csv.ts";
 import { pool } from "../lib/db.ts";
 import { migrate } from "../lib/migrate.ts";
 import { saveRegistrations } from "../lib/store.ts";
@@ -9,7 +9,7 @@ const file = process.argv[2] ?? "data/deals.csv";
 
 let registrations;
 try {
-  registrations = readRegistrations(readFileSync(file, "utf8"), basename(file));
+  registrations = readRegistrations(decodeCsv(readFileSync(file)), basename(file));
 } catch (error) {
   console.error(`${file} was not imported. ${(error as Error).message}`);
   process.exit(1);

@@ -1,4 +1,4 @@
-import { ImportError, readRegistrations } from "./csv.ts";
+import { decodeCsv, ImportError, readRegistrations } from "./csv.ts";
 import { saveRegistrations } from "./store.ts";
 
 export type UploadResult = { ok: boolean; message: string } | null;
@@ -9,10 +9,11 @@ export type UploadResult = { ok: boolean; message: string } | null;
  */
 export async function importUpload(
   fileName: string,
-  text: string,
+  content: Uint8Array | string,
   save: typeof saveRegistrations = saveRegistrations,
 ): Promise<UploadResult> {
   try {
+    const text = typeof content === "string" ? content : decodeCsv(content);
     const registrations = readRegistrations(text, fileName);
     await save(fileName, registrations);
     const rejected = registrations.filter((r) => r.status === "rejected").length;
