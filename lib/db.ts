@@ -24,6 +24,18 @@ export function unreachable(error: unknown, url = connectionString): string | nu
     return (code && CONNECTION_CODES.has(code)) || /timeout exceeded when trying to connect/i.test(message ?? "");
   });
   if (!isConnection) return null;
-  const { hostname, port } = new URL(url);
-  return `Postgres is not reachable at ${hostname}:${port || 5432}. Start it with: docker compose up -d`;
+  return `Postgres is not reachable${where(url)}. Start it with: docker compose up -d`;
+}
+
+/**
+ * " at host:port", or nothing. pg accepts URLs that new URL() refuses, and that
+ * error would carry the whole URL, password included, into the log.
+ */
+function where(url: string): string {
+  try {
+    const { hostname, port } = new URL(url);
+    return ` at ${hostname}:${port || 5432}`;
+  } catch {
+    return "";
+  }
 }

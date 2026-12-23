@@ -13,6 +13,14 @@ test("a database that isn't running is explained in one line", async () => {
   );
 });
 
+test("a database address that can't be read is left out, password and all", async () => {
+  const error = Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+  assert.equal(
+    unreachable(error, "postgres://deals:se cret@/deals?host=/var/run/postgresql"),
+    "Postgres is not reachable. Start it with: docker compose up -d",
+  );
+});
+
 test("other errors are not called a connection problem", () => {
   assert.equal(unreachable(new Error('relation "registrations" does not exist')), null);
 });
