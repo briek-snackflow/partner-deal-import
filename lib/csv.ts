@@ -12,6 +12,11 @@ export const COLUMNS = [
  */
 export class ImportError extends Error {}
 
+/** Turns the uploaded bytes into text, the way the upload did so far. */
+export function decodeCsv(bytes: Uint8Array): string {
+  return new TextDecoder().decode(bytes);
+}
+
 /**
  * Reads the whole file. Line 1 is the header, so the first deal is line 2.
  *
