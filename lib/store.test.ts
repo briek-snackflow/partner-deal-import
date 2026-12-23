@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readRegistrations } from "./csv.ts";
-import { pool } from "./db.ts";
+import { pool, unreachable } from "./db.ts";
 import { groupDeals } from "./deals.ts";
 import { migrate } from "./migrate.ts";
 import { loadRegistrations, partnerForToken, partnerLinks, saveRegistrations } from "./store.ts";
@@ -13,7 +13,7 @@ import { loadRegistrations, partnerForToken, partnerLinks, saveRegistrations } f
 const skip = process.env.SKIP_DB_TESTS === "1";
 if (!skip) {
   await pool.query("select 1").catch((error) => {
-    throw new Error("Postgres is not running: docker compose up -d (or SKIP_DB_TESTS=1 npm test)", { cause: error });
+    throw new Error(`${unreachable(error) ?? "Postgres is not usable."} (Or only the other tests: SKIP_DB_TESTS=1 npm test)`, { cause: error });
   });
 }
 // Unique names, so the tests never touch rows imported by hand.
@@ -84,6 +84,13 @@ describe("storing registrations", { skip: skip && "SKIP_DB_TESTS=1" }, () => {
     await saveRegistrations(name, readRegistrations(sample, name));
     await saveRegistrations(name, readRegistrations(sample, name));
     assert.equal((await rowsOf(name)).length, 18);
+  });
+
+  test("the same file uploaded twice at once ends up there once", async () => {
+    const name = file("twice-at-once");
+    const registrations = readRegistrations(sample, name);
+    await Promise.all([1, 2, 3].map(() => saveRegistrations(name, registrations)));
+    assert.equal((await rowsOf(name)).length, registrations.length);
   });
 
   test("a failing import leaves the previous rows untouched", async () => {
