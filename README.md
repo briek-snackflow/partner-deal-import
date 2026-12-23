@@ -432,3 +432,11 @@ Plus going through the review and the fixes afterwards.
 
 Without an AI assistant I estimate this would have taken me 5 to 7.5 hours,
 which is about the time the brief mentions.
+
+Round 2 took about 1 to 1.5 hours of my own time:
+
+- 15 to 30 minutes reading the brief and the feedback, asking the questions, setting up the plan
+- 30 to 40 minutes building with the assistant, step by step, one pull request per follow-up
+- 15 to 30 minutes testing it myself and trying to break it
+
+The brief estimated about 3 hours.
