@@ -86,6 +86,13 @@ describe("storing registrations", { skip: skip && "SKIP_DB_TESTS=1" }, () => {
     assert.equal((await rowsOf(name)).length, 18);
   });
 
+  test("the same file uploaded twice at once ends up there once", async () => {
+    const name = file("twice-at-once");
+    const registrations = readRegistrations(sample, name);
+    await Promise.all([1, 2, 3].map(() => saveRegistrations(name, registrations)));
+    assert.equal((await rowsOf(name)).length, registrations.length);
+  });
+
   test("a failing import leaves the previous rows untouched", async () => {
     const name = file("rollback");
     const good = readRegistrations(sample, name);
