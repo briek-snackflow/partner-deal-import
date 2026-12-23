@@ -371,6 +371,35 @@ What a partner sees:
 ![Partner page, sample](docs/screenshots/round2-link-sample.png)
 ![Partner page, full export](docs/screenshots/round2-link-partner.png)
 
+### Before and after
+
+**Step 2, review comments.** An unexpected error (here a database constraint)
+showed the database's own message. Now it gets a fixed one and the details go to
+the log.
+
+![Before: the database's message](docs/screenshots/round2-error-before.png)
+![After: a fixed message](docs/screenshots/round2-error-after.png)
+
+An amount like `8.500` was read as 8500 for every partner. Now it follows the
+separator the partner uses elsewhere (Northwind writes `1.250,50`), and is left
+empty with a warning when there is nothing to go on (Bluepeak).
+
+![Before: 8.500 guessed as 8500](docs/screenshots/round2-amounts-before.png)
+![After: guessed only with evidence](docs/screenshots/round2-amounts-after.png)
+
+**Step 5, the upload limit after the vendor password.** A 12.6 MB file.
+
+![Before: the page crashes](docs/screenshots/round2-upload-13mb-before.png)
+![After: imported](docs/screenshots/round2-upload-13mb-after.png)
+
+**Break test.** A file with `;` between the columns, and a Latin-1 file that was
+imported as `Soci�t�`.
+
+![Before: semicolons](docs/screenshots/round2-semicolon-before.png)
+![After: semicolons](docs/screenshots/round2-semicolon-after.png)
+![Before: Latin-1 imported with broken letters](docs/screenshots/round2-latin1-page-before.png)
+![After: Latin-1 refused](docs/screenshots/round2-latin1-after.png)
+
 ### Break test
 
 Before handing this in I had a second assistant session try to break the app,
