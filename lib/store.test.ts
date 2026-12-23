@@ -1,14 +1,21 @@
-// Runs against the Postgres from docker-compose.yml. Skipped (not failed) when
-// it isn't running, so `npm test` still works without Docker.
-import { after, describe, test } from "node:test";
+// Runs against the Postgres from docker-compose.yml. When it isn't running this
+// fails, so a broken database layer can't pass as green. To run only the other
+// tests on purpose: SKIP_DB_TESTS=1 npm test
+import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { readRegistrations } from "./csv.ts";
 import { pool } from "./db.ts";
 import { groupDeals } from "./deals.ts";
-import { loadRegistrations, saveRegistrations } from "./store.ts";
+import { migrate } from "./migrate.ts";
+import { loadRegistrations, partnerForToken, partnerLinks, saveRegistrations } from "./store.ts";
 
-const available = await pool.query("select 1").then(() => true, () => false);
+const skip = process.env.SKIP_DB_TESTS === "1";
+if (!skip) {
+  await pool.query("select 1").catch((error) => {
+    throw new Error("Postgres is not running: docker compose up -d (or SKIP_DB_TESTS=1 npm test)", { cause: error });
+  });
+}
 // Unique names, so the tests never touch rows imported by hand.
 const file = (name: string) => `test-${process.pid}-${name}.csv`;
 const sample = readFileSync("data/deals.csv", "utf8");
@@ -17,10 +24,17 @@ async function rowsOf(sourceFile: string) {
   return (await loadRegistrations()).filter((r) => r.sourceFile === sourceFile);
 }
 
-describe("storing registrations", { skip: !available && "Postgres is not running (docker compose up -d)" }, () => {
+describe("storing registrations", { skip: skip && "SKIP_DB_TESTS=1" }, () => {
+  before(() => migrate(pool));
+
   after(async () => {
     await pool.query("delete from registrations where source_file like $1", [`test-${process.pid}-%`]);
+    await pool.query("delete from partner_links where partner_key like $1", [`test-${process.pid}-%`]);
     await pool.end();
+  });
+
+  test("migrations that already ran don't run again", async () => {
+    assert.deepEqual(await migrate(pool), []);
   });
 
   test("what comes out of the database is exactly what went in", async () => {
@@ -44,6 +58,25 @@ describe("storing registrations", { skip: !available && "Postgres is not running
         p.deals.map((d) => [d.customerName, d.submissions.map((s) => s.rowNumber), d.claim]),
       ]);
     assert.deepEqual(outcome(loaded), outcome(before));
+  });
+
+  test("each partner gets its own random link, and keeps it", async () => {
+    const keys = [`test-${process.pid}-lumen`, `test-${process.pid}-fjord`];
+    const first = await partnerLinks(keys);
+    assert.equal(first.size, 2);
+    const [lumen, fjord] = keys.map((k) => first.get(k)!);
+    assert.match(lumen, /^[A-Za-z0-9_-]{32}$/);
+    assert.notEqual(lumen, fjord);
+    assert.deepEqual(await partnerLinks(keys), first, "asking again gives the same links");
+  });
+
+  test("a link opens its own partner, anything else opens nothing", async () => {
+    const key = `test-${process.pid}-redwood`;
+    const token = (await partnerLinks([key])).get(key)!;
+    assert.equal(await partnerForToken(token), key);
+    assert.equal(await partnerForToken(token.slice(0, -1) + (token.endsWith("A") ? "B" : "A")), null);
+    assert.equal(await partnerForToken("redwood advisory"), null);
+    assert.equal(await partnerForToken("' or 1=1 --"), null);
   });
 
   test("importing the same file again replaces it instead of doubling it", async () => {

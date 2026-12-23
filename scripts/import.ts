@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { readRegistrations } from "../lib/csv.ts";
 import { pool } from "../lib/db.ts";
+import { migrate } from "../lib/migrate.ts";
 import { saveRegistrations } from "../lib/store.ts";
 
 const file = process.argv[2] ?? "data/deals.csv";
@@ -13,6 +14,7 @@ try {
   console.error(`${file} was not imported. ${(error as Error).message}`);
   process.exit(1);
 }
+await migrate(pool);
 await saveRegistrations(basename(file), registrations);
 
 const rejected = registrations.filter((r) => r.status === "rejected");

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { pool } from "./db.ts";
 import type { Registration } from "./registration.ts";
 
@@ -77,4 +78,36 @@ export async function loadRegistrations(): Promise<Registration[]> {
     currency: row.currency,
     submittedAt: row.submitted_at,
   }));
+}
+
+/** 24 random bytes, 32 URL-safe characters. */
+const TOKEN = /^[A-Za-z0-9_-]{32}$/;
+const newToken = () => randomBytes(24).toString("base64url");
+
+/**
+ * The secret link token of each partner. A partner gets one the first time it
+ * is asked for, and keeps it: importing again doesn't change it.
+ */
+export async function partnerLinks(partnerKeys: string[]): Promise<Map<string, string>> {
+  await pool.query(
+    `insert into partner_links (partner_key, token)
+     select * from unnest($1::text[], $2::text[])
+     on conflict (partner_key) do nothing`,
+    [partnerKeys, partnerKeys.map(newToken)],
+  );
+  const { rows } = await pool.query<{ partner_key: string; token: string }>(
+    "select partner_key, token from partner_links where partner_key = any($1)",
+    [partnerKeys],
+  );
+  return new Map(rows.map((r) => [r.partner_key, r.token]));
+}
+
+/** The partner a link belongs to, or null for a token that isn't one of ours. */
+export async function partnerForToken(token: string): Promise<string | null> {
+  if (!TOKEN.test(token)) return null;
+  const { rows } = await pool.query<{ partner_key: string }>(
+    "select partner_key from partner_links where token = $1",
+    [token],
+  );
+  return rows[0]?.partner_key ?? null;
 }

@@ -3,9 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "tsx scripts/migrate.ts",
     "dev": "next dev",
     "build": "next build",
+    "prestart": "tsx scripts/migrate.ts",
     "start": "next start",
+    "migrate": "tsx scripts/migrate.ts",
     "import": "tsx scripts/import.ts",
     "test": "tsx --test lib/*.test.ts",
     "typecheck": "next typegen && tsc --noEmit",

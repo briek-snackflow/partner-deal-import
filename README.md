@@ -9,22 +9,32 @@ You need Node.js 20 or newer and Docker.
 
 ```sh
 npm install
-docker compose up -d     # Postgres on localhost:5433, creates the table
-npm run import           # reads data/deals.csv into the database
-npm run dev              # http://localhost:3000
+docker compose up -d     # Postgres on localhost:5433
+npm run import           # creates or updates the tables, reads data/deals.csv
+npm run dev              # http://localhost:3000 (also updates the tables first)
 npm test                 # rules, the full expected result, and the database
 npm run typecheck        # TypeScript, after Next generates its type files
 ```
 
-The database tests use their own file names and clean up after themselves. They
-are skipped when Postgres isn't running. The table is created when the container
-starts for the first time; after a change to `db/schema.sql`, recreate it with
-`docker compose down -v && docker compose up -d`.
+The database tests use their own file names and clean up after themselves. Without
+Postgres they fail with a message saying so, so a broken database layer can't
+pass as green. `SKIP_DB_TESTS=1 npm test` skips them on purpose.
+
+The tables come from the files in `db/migrations`. `npm run migrate` runs the
+ones that haven't run yet (`import`, `dev` and `start` do that first), so a
+schema change is a new file and the imported data stays. A database from round 1
+keeps its rows: the first migration is the round-1 table, created only if it
+isn't there yet.
 
 Importing works in two ways, with the same code behind both: the upload form on
 the page, or `npm run import -- path/to/file.csv`. Importing a file with the same
 name again replaces its rows instead of adding them twice. A file without the
-expected columns, or without any rows, is refused as a whole before anything is stored. Uploads are limited to 1 MB (the Next.js default).
+expected columns, or without any rows, is refused as a whole before anything is stored. Uploads are limited to 20 MB.
+**Vendor login.** Everything except a partner's own page (`/p/<token>`) is for the
+vendor and asks for a password, `ADMIN_PASSWORD` (any user name). `npm run dev`
+works without one. A production build (`npm run build && ADMIN_PASSWORD=… npm start`)
+stays closed until it is set.
+
 The database password is in `docker-compose.yml` on purpose. It's a local demo
 database that only listens on localhost, and you can run it without any setup.
 
@@ -306,6 +316,70 @@ After: per deal, kept, lost or needs a decision.
 ![After: a partner from the full export](docs/screenshots/round2-claims-partner.png)
 ![After: overview](docs/screenshots/round2-claims-overview.png)
 
+### Step 5: a link per partner
+
+Each partner has a secret link, `/p/<token>`, to a page with only its own deals
+and a status per deal: kept, lost to another partner, or needs a decision.
+
+- **The token** is 24 random bytes from `crypto.randomBytes`, 32 characters in the
+  URL. It isn't based on the name, so it can't be guessed. A partner gets one the
+  first time the overview shows it, and keeps it after new imports. The overview
+  has a link to each partner's page, to copy and send.
+- **What the partner sees** comes only from its own rows. The customer name is its
+  own spelling, and the domain is its own, even when the overview links a row to a
+  domain from someone else's row. Other partners are never named. "Kept" also
+  covers deals nobody else submitted, so the page doesn't reveal whether there was
+  competition. A test checks that no other partner's name or spelling ends up on
+  the page. With curl I checked the HTML and the data Next sends along.
+- **An unknown token** and a malformed one both give a 404. A malformed one never
+  reaches the database.
+- **The page isn't indexed** (`noindex`) and sends no referrer, so the link
+  doesn't end up in a search engine or in another site's logs.
+- **The rest needs the vendor password.** Without that, a partner could remove
+  `/p/<token>` from its link and see every partner's deals and links. `proxy.ts`
+  only lets through reading a `/p/` page. Everything else needs HTTP Basic auth
+  with `ADMIN_PASSWORD`; without a password it is open in `next dev` and closed in
+  production. The upload action checks the password itself too, as the Next.js
+  docs advise, because a server action can be posted to any path. Checked with
+  curl on a production build: overview, import report and partner admin pages
+  401 without the password and 200 with it; a partner link 200 without it; a POST
+  to a partner link 401. Uploading with the password works in the browser.
+- The page of the largest partner (1,186 deals) loads in 0.74–0.87 s (778 kB).
+
+The new table came with **migrations** (feedback point 5). The schema is now
+`db/migrations/001_registrations.sql`, the links are `002_partner_links.sql`.
+`npm run migrate` runs what hasn't run yet; `import`, `dev` and `start` do that
+first. On my round-1 database the 50,018 rows were still there afterwards, also
+after recreating the container. On an empty Postgres, migrate and import work
+from scratch.
+
+The **database tests no longer skip** when Postgres is down (feedback point 3):
+they fail with a message, unless `SKIP_DB_TESTS=1` is set. I touched the
+database code in this step, so this was the moment to stop a broken database
+layer from passing as green.
+
+The overview, with a link per partner:
+
+![Overview with partner links](docs/screenshots/round2-link-overview.png)
+
+What a partner sees:
+
+![Partner page, sample](docs/screenshots/round2-link-sample.png)
+![Partner page, full export](docs/screenshots/round2-link-partner.png)
+
+### Round-1 feedback points I didn't change
+
+Janis wrote that none of them needed fixing in round 2 unless I ran into them.
+
+- **Subdomains, and formats like `3 Nov 2026`, `€8.500` and `15k`.** Not in the
+  full export (only `www.`, and amounts as `12000` or `12,000.00`), so I left
+  them alone.
+- **Linter, formatter, CI.** Not needed for this round. `npm test` and
+  `npm run typecheck` are the checks.
+- **The student email in old commits.** New commits use the GitHub no-reply
+  address. Rewriting the existing history would mean a force push to `main`,
+  which I'd rather decide together.
+
 ## Choices
 
 - **Store every row, merge when reading.** The table has one row per CSV line,
@@ -339,14 +413,12 @@ After: per deal, kept, lost or needs a decision.
 - A way to record the decision for a same-day deal, so it stops showing up.
 - Let someone resolve warnings in the app (confirm a date, fill in a currency).
 - A history of imports, and a way to remove a file that was imported by mistake.
-- A login before anything goes online. Right now anyone who can open the page can
-  upload a file, which is fine on your own machine but not on a server. Uploads
-  should then also be stored under a server-made id instead of the file name, so
-  one person's `deals.csv` can't replace another's.
-- Deduplicate in SQL instead of in memory once there are many thousands of rows,
-  with indexes on the keys.
-- A check that a known date format is used per partner: a partner that always
-  sends day/month doesn't need the warning every time.
+- Real vendor accounts instead of one shared password, and uploads stored under
+  a server-made id instead of the file name, so one person's `deals.csv` can't
+  replace another's.
+- Store the grouped result after each import instead of grouping per request,
+  once there are a few hundred thousand rows (50,000 takes under a second now).
+- A button to replace a partner's link, for when one is sent to the wrong person.
 
 ## Time spent
 
@@ -360,3 +432,11 @@ Plus going through the review and the fixes afterwards.
 
 Without an AI assistant I estimate this would have taken me 5 to 7.5 hours,
 which is about the time the brief mentions.
+
+Round 2 took about 1 to 1.5 hours of my own time:
+
+- 15 to 30 minutes reading the brief and the feedback, asking the questions, setting up the plan
+- 30 to 40 minutes building with the assistant, step by step, one pull request per follow-up
+- 15 to 30 minutes testing it myself and trying to break it
+
+The brief estimated about 3 hours.
