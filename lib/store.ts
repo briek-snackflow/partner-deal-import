@@ -33,6 +33,8 @@ export async function saveRegistrations(sourceFile: string, registrations: Regis
   const client = await pool.connect();
   try {
     await client.query("begin");
+    // A second upload of the same file waits for the first, then replaces it.
+    await client.query("select pg_advisory_xact_lock(hashtext($1))", [sourceFile]);
     await client.query("delete from registrations where source_file = $1", [sourceFile]);
     await client.query(
       `insert into registrations (source_file, row_number, raw, status, problems,
