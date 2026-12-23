@@ -29,7 +29,11 @@ isn't there yet.
 Importing works in two ways, with the same code behind both: the upload form on
 the page, or `npm run import -- path/to/file.csv`. Importing a file with the same
 name again replaces its rows instead of adding them twice. A file without the
-expected columns, or without any rows, is refused as a whole before anything is stored. Uploads are limited to 20 MB.
+expected columns, without any rows, not saved as UTF-8 text, or that isn't valid
+CSV, is refused as a whole before anything is stored, with a message that says what
+to fix. Uploads are limited to 20 MB. When Postgres isn't running, `npm run dev`,
+`npm run import` and `npm test` say so in one line.
+
 **Vendor login.** Everything except a partner's own page (`/p/<token>`) is for the
 vendor and asks for a password, `ADMIN_PASSWORD` (any user name). `npm run dev`
 works without one. A production build (`npm run build && ADMIN_PASSWORD=… npm start`)
@@ -366,6 +370,39 @@ What a partner sees:
 
 ![Partner page, sample](docs/screenshots/round2-link-sample.png)
 ![Partner page, full export](docs/screenshots/round2-link-partner.png)
+
+### Break test
+
+Before handing this in I had a second assistant session try to break the app,
+without telling it what I expected to hold. Everything below was reproduced first,
+then fixed with the failing test as its own commit.
+
+| Found | Now |
+|---|---|
+| Uploads between 10 and 20 MB crashed the page. The vendor password from step 5 brought Next's 10 MB proxy limit along. | Limit raised; an 18.9 MB file (150,000 rows) imports in 5.3 s on a production build. |
+| `npm run dev`, `migrate`, `import` with Postgres down printed a raw stack, and the pool had no timeout. | One line: `Postgres is not reachable at localhost:5433. Start it with: docker compose up -d`. Gives up after 5 s. |
+| A Latin-1 file was imported as `Soci�t�`; UTF-16 gave "Missing columns". | Refused: "not UTF-8 text, save it as CSV UTF-8". |
+| A NUL character gave "unexpected error". | Refused as not a text file. |
+| A file with `;` or tabs, or capitalised column names, only got "Missing columns". | Capitals are fine; for `;` and tabs the message says so. A column that appears twice is refused. |
+| The line number was off after blank lines or a field over several lines. | Taken from the parser. |
+| Three uploads of the same file at once: two got "unexpected error". | They wait for each other. |
+| Three migrations at once on an empty database: two failed. | Run under a lock. |
+
+What held up: every way around the vendor password it tried (path tricks like
+`/p/../import`, encoded paths, header tricks, other methods, posting the server
+action to a partner page), and every partner page of the full export searched for
+other partners' names.
+
+Left as is:
+
+- **A row with too many or too few fields refuses the whole file.** The message
+  gives the line. Guessing which column was meant is worse than asking for a fixed file.
+- **When the database is down, pages show Next's own error page** ("This page
+  couldn't load"). It shows nothing internal, so I didn't add my own.
+- **`/p/%ff` gives a 500 instead of a 404.** Next refuses the malformed address
+  before our code runs. Nothing leaks.
+- **No rate limit on the password.** Belongs in front of the app (the proxy or
+  host), not in it.
 
 ### Round-1 feedback points I didn't change
 
